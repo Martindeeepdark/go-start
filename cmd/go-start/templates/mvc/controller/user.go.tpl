@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -37,7 +38,7 @@ type UpdateRequest struct {
 func (ctrl *UserController) Create(c *gin.Context) {
 	var req CreateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BadRequest(c, "参数错误")
 		return
 	}
 
@@ -50,7 +51,7 @@ func (ctrl *UserController) Create(c *gin.Context) {
 	// user.Password = hashPassword(req.Password)
 
 	if err := ctrl.service.User.Create(c.Request.Context(), user); err != nil {
-		response.InternalError(c, err.Error())
+		writeUserError(c, err)
 		return
 	}
 
@@ -68,7 +69,7 @@ func (ctrl *UserController) Get(c *gin.Context) {
 
 	user, err := ctrl.service.User.GetByID(c.Request.Context(), uint(id))
 	if err != nil {
-		response.NotFound(c, err.Error())
+		writeUserError(c, err)
 		return
 	}
 
@@ -86,13 +87,13 @@ func (ctrl *UserController) Update(c *gin.Context) {
 
 	var req UpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BadRequest(c, "参数错误")
 		return
 	}
 
 	user, err := ctrl.service.User.GetByID(c.Request.Context(), uint(id))
 	if err != nil {
-		response.NotFound(c, err.Error())
+		writeUserError(c, err)
 		return
 	}
 
@@ -107,7 +108,7 @@ func (ctrl *UserController) Update(c *gin.Context) {
 	}
 
 	if err := ctrl.service.User.Update(c.Request.Context(), user); err != nil {
-		response.InternalError(c, err.Error())
+		writeUserError(c, err)
 		return
 	}
 
@@ -124,7 +125,7 @@ func (ctrl *UserController) Delete(c *gin.Context) {
 	}
 
 	if err := ctrl.service.User.Delete(c.Request.Context(), uint(id)); err != nil {
-		response.InternalError(c, err.Error())
+		writeUserError(c, err)
 		return
 	}
 
@@ -141,9 +142,17 @@ func (ctrl *UserController) List(c *gin.Context) {
 
 	users, total, err := ctrl.service.User.List(c.Request.Context(), page, pageSize)
 	if err != nil {
-		response.InternalError(c, err.Error())
+		writeUserError(c, err)
 		return
 	}
 
-	response.Paginated(c, users, total, page, pageSize)
+	response.Success(c, response.PageData{List: users, Total: total, Page: page, PageSize: pageSize})
+}
+
+func writeUserError(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrUserExists) {
+		response.Error(c, response.CodeAlreadyExists, service.ErrUserExists.Error())
+		return
+	}
+	response.FailLookup(c, err, service.ErrUserNotFound)
 }

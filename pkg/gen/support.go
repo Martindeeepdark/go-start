@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/Martindeeepdark/go-start/pkg/httpx"
 )
 
 // GenerateSupportPackages 生成支持包（model, response）
@@ -23,7 +25,7 @@ func (g *DatabaseGenerator) GenerateSupportPackages() error {
 	}
 
 	// 3. pkg/httpx/response
-	if err := g.generateResponsePackage(modulePath); err != nil {
+	if err := httpx.WriteGin(g.config.Output); err != nil {
 		return err
 	}
 
@@ -72,7 +74,8 @@ import (
 type Response struct {
 	Code    int         ` + "`json:\"code\"`" + `
 	Message string      ` + "`json:\"message\"`" + `
-	Data    interface{} ` + "`json:\"data,omitempty\"`" + `
+	Data    interface{} ` + "`json:\"data\"`" + `
+ TraceID string ` + "`json:\"trace_id\"`" + `
 }
 
 // PageRequest 分页请求
@@ -100,70 +103,6 @@ type BaseModel struct {
 
 	if err := os.WriteFile(outputPath, []byte(content), 0644); err != nil {
 		return fmt.Errorf("写入 common.go 失败: %w", err)
-	}
-
-	return nil
-}
-
-// generateResponsePackage 生成 pkg/httpx/response 包
-func (g *DatabaseGenerator) generateResponsePackage(modulePath string) error {
-	outputDir := filepath.Join(g.config.Output, "pkg", "httpx", "response")
-	if err := os.MkdirAll(outputDir, 0755); err != nil {
-		return err
-	}
-
-	outputPath := filepath.Join(outputDir, "response.go")
-
-	content := fmt.Sprintf(`package response
-
-import (
-	"net/http"
-
-	"github.com/gin-gonic/gin"
-)
-
-// Success 返回成功响应
-func Success(c *gin.Context, data interface{}) {
-	c.JSON(http.StatusOK, gin.H{
-		"code":    0,
-		"message": "success",
-		"data":    data,
-	})
-}
-
-// Error 返回错误响应
-func Error(c *gin.Context, httpStatus int, message string) {
-	c.JSON(httpStatus, gin.H{
-		"code":    -1,
-		"message": message,
-	})
-}
-
-// ErrorWithCode 返回带错误码的响应
-func ErrorWithCode(c *gin.Context, code int, message string) {
-	c.JSON(http.StatusOK, gin.H{
-		"code":    code,
-		"message": message,
-	})
-}
-
-// Page 返回分页响应
-func Page(c *gin.Context, total int64, list interface{}, page, size int) {
-	c.JSON(http.StatusOK, gin.H{
-		"code":    0,
-		"message": "success",
-		"data": gin.H{
-			"total": total,
-			"list":  list,
-			"page":  page,
-			"size":  size,
-		},
-	})
-}
-`)
-
-	if err := os.WriteFile(outputPath, []byte(content), 0644); err != nil {
-		return fmt.Errorf("写入 response.go 失败: %w", err)
 	}
 
 	return nil

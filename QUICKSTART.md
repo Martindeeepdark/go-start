@@ -1,32 +1,12 @@
 # go-start 快速开始
 
-5 分钟从数据库表到完整的 RESTful API！
-
-## 📋 前置条件
-
-在开始之前，请确保你已经安装了：
-
-- ✅ **Go 1.21 - 1.23**（推荐 1.21）
-  - ⚠️ **重要**：Go 1.24+ 与 golang.org/x/tools 存在已知兼容性问题
-  - 检查版本：`go version`
-- ✅ **MySQL 5.7+** 或 **PostgreSQL 12+**
-- ✅ **5 分钟时间** ⏰
-
-### 快速检查 Go 版本
-
-```bash
-go version
-# 输出示例：go version go1.21.0 darwin/amd64 ✅
-# 输出示例：go version go1.24.0 darwin/amd64 ❌
-```
-
-**如果版本不兼容**，请先安装正确的 Go 版本。详见 [Go 版本要求](docs/VERSION_REQUIREMENTS.md)。
+已有服务请先读[增量开发指南](docs/iteration.md)。下文仅演示在新目录中使用数据库全量生成。构建本工具需要 Go 1.24+，此示例另需测试数据库。
 
 ## 第一步：构建工具
 
 ```bash
 cd /path/to/go-start
-go build -o bin/go-start cmd/go-start/*.go
+go build -o bin/go-start ./cmd/go-start
 ```
 
 ## 第二步：准备数据库

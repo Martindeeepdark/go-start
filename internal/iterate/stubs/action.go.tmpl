@@ -1,0 +1,13 @@
+package {{.Group}}
+
+import (
+ "net/http"
+
+ "{{.Module}}/internal/httpapi/response"
+)
+
+// go-start:route {{.Method}} {{.Path}}
+func (h *Handler) {{.Action}}(w http.ResponseWriter, r *http.Request) {
+ // TODO(go-start): implement the use case and replace the placeholder test.
+ response.WriteCode(w, r, response.CodeNotImplemented, "", nil)
+}

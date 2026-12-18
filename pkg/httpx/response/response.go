@@ -1,135 +1,82 @@
 package response
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
-const (
-	CodeSuccess            = 0
-	CodeInvalidParams      = 400
-	CodeUnauthorized       = 401
-	CodeForbidden          = 403
-	CodeNotFound           = 404
-	CodeInternalError      = 500
-	CodeServiceUnavailable = 503
-)
-
-// Response represents a standard API response
-type Response struct {
-	Code    int         `json:"code"`
-	Message string      `json:"message"`
-	Data    interface{} `json:"data,omitempty"`
+func writer(c *gin.Context) http.ResponseWriter {
+	if id := c.GetString("trace_id"); id != "" {
+		c.Header("X-Trace-ID", id)
+	}
+	return c.Writer
 }
 
-// PaginatedData represents paginated response data
+func Success(c *gin.Context, data any) { Write(writer(c), c.Request, data, nil) }
+func OK(c *gin.Context, data any)      { Success(c, data) }
+func Created(c *gin.Context, data any) {
+	send(writer(c), c.Request, http.StatusCreated, Response{Message: "created", Data: data})
+}
+func SuccessWithMessage(c *gin.Context, msg string, data any) {
+	WriteCode(writer(c), c.Request, CodeSuccess, msg, data)
+}
+func Fail(c *gin.Context, err error)                     { Write(writer(c), c.Request, nil, err) }
+func Error(c *gin.Context, code int, msg string)         { ErrorWithData(c, code, msg, nil) }
+func ErrorWithCode(c *gin.Context, code int, msg string) { Error(c, code, msg) }
+func ErrorWithData(c *gin.Context, code int, msg string, data any) {
+	WriteCode(writer(c), c.Request, code, msg, data)
+}
+func BadRequest(c *gin.Context, msg string) { Error(c, CodeInvalidParams, msg) }
+
+// NotFound reports a missing record on an existing route.
+func NotFound(c *gin.Context, msg string)      { Error(c, CodeNotFound, msg) }
+func Unauthorized(c *gin.Context, msg string)  { Error(c, CodeUnauthorized, msg) }
+func Forbidden(c *gin.Context, msg string)     { Error(c, CodeForbidden, msg) }
+func InternalError(c *gin.Context, msg string) { Error(c, CodeInternalError, msg) }
+
 type PaginatedData struct {
-	Items      interface{} `json:"items"`
-	Total      int64       `json:"total"`
-	Page       int         `json:"page"`
-	PageSize   int         `json:"page_size"`
-	TotalPages int         `json:"total_pages"`
+	Items      any   `json:"items"`
+	Total      int64 `json:"total"`
+	Page       int   `json:"page"`
+	PageSize   int   `json:"page_size"`
+	TotalPages int   `json:"total_pages"`
 }
 
-// Success sends a successful response with data
-func Success(c *gin.Context, data interface{}) {
-	c.JSON(http.StatusOK, Response{
-		Code:    CodeSuccess,
-		Message: "success",
-		Data:    data,
-	})
-}
-
-// SuccessWithMessage sends a successful response with custom message
-func SuccessWithMessage(c *gin.Context, message string, data interface{}) {
-	c.JSON(http.StatusOK, Response{
-		Code:    CodeSuccess,
-		Message: message,
-		Data:    data,
-	})
-}
-
-// Error sends an error response with code and message
-func Error(c *gin.Context, code int, message string) {
-	statusCode := http.StatusOK
-	if code >= CodeInternalError {
-		statusCode = http.StatusInternalServerError
-	} else if code == CodeNotFound {
-		statusCode = http.StatusNotFound
-	} else if code == CodeUnauthorized {
-		statusCode = http.StatusUnauthorized
-	} else if code == CodeForbidden {
-		statusCode = http.StatusForbidden
-	} else if code >= CodeInvalidParams && code < CodeUnauthorized {
-		statusCode = http.StatusBadRequest
+func Paginated(c *gin.Context, items any, total int64, page, pageSize int) {
+	if pageSize <= 0 {
+		BadRequest(c, "无效的分页大小")
+		return
 	}
-
-	c.JSON(statusCode, Response{
-		Code:    code,
-		Message: message,
-	})
-}
-
-// ErrorWithData sends an error response with data
-func ErrorWithData(c *gin.Context, code int, message string, data interface{}) {
-	statusCode := http.StatusOK
-	if code >= CodeInternalError {
-		statusCode = http.StatusInternalServerError
-	} else if code == CodeNotFound {
-		statusCode = http.StatusNotFound
-	} else if code == CodeUnauthorized {
-		statusCode = http.StatusUnauthorized
-	} else if code == CodeForbidden {
-		statusCode = http.StatusForbidden
-	} else if code >= CodeInvalidParams && code < CodeUnauthorized {
-		statusCode = http.StatusBadRequest
-	}
-
-	c.JSON(statusCode, Response{
-		Code:    code,
-		Message: message,
-		Data:    data,
-	})
-}
-
-// BadRequest sends a bad request error
-func BadRequest(c *gin.Context, message string) {
-	Error(c, CodeInvalidParams, message)
-}
-
-// Unauthorized sends an unauthorized error
-func Unauthorized(c *gin.Context, message string) {
-	Error(c, CodeUnauthorized, message)
-}
-
-// Forbidden sends a forbidden error
-func Forbidden(c *gin.Context, message string) {
-	Error(c, CodeForbidden, message)
-}
-
-// NotFound sends a not found error
-func NotFound(c *gin.Context, message string) {
-	Error(c, CodeNotFound, message)
-}
-
-// InternalError sends an internal server error
-func InternalError(c *gin.Context, message string) {
-	Error(c, CodeInternalError, message)
-}
-
-// Paginated sends a paginated response
-func Paginated(c *gin.Context, items interface{}, total int64, page, pageSize int) {
-	totalPages := int(total) / pageSize
+	pages := int(total) / pageSize
 	if int(total)%pageSize > 0 {
-		totalPages++
+		pages++
 	}
+	Success(c, PaginatedData{items, total, page, pageSize, pages})
+}
 
-	Success(c, PaginatedData{
-		Items:      items,
-		Total:      total,
-		Page:       page,
-		PageSize:   pageSize,
-		TotalPages: totalPages,
-	})
+type PageData struct {
+	List     any   `json:"list"`
+	Total    int64 `json:"total"`
+	Page     int   `json:"page"`
+	PageSize int   `json:"page_size"`
+}
+
+func Page(c *gin.Context, list any, total int64, page, size int) {
+	Success(c, gin.H{"total": total, "list": list, "page": page, "size": size})
+}
+
+// FailLookup exposes only the known sentinel, never a wrapped storage error.
+func FailLookup(c *gin.Context, err, missing error) {
+	if errors.Is(err, missing) {
+		NotFound(c, missing.Error())
+		return
+	}
+	Fail(c, err)
+}
+
+func RegisterHTTPFailures(r *gin.Engine) {
+	r.HandleMethodNotAllowed = true
+	r.NoMethod(func(c *gin.Context) { Error(c, CodeMethodNotAllowed, "请求方法不支持") })
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/Martindeeepdark/go-start/pkg/httpx"
 	"github.com/spf13/cobra"
 )
 
@@ -48,7 +49,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	}
 
 	projectDir := filepath.Join(".", projectName)
-	if err := os.MkdirAll(projectDir, 0755); err != nil {
+	if err := os.Mkdir(projectDir, 0755); err != nil {
 		cwd, _ := os.Getwd()
 		return fmt.Errorf("创建项目目录失败: %w\n当前目录: %s", err, cwd)
 	}
@@ -120,7 +121,6 @@ func generateMVCProject(projectDir, projectName, mod string) error {
 		"internal/controller/controller.go": "mvc/controller/controller.go.tpl",
 		"pkg/database/database.go":          "mvc/pkg/database/database.go.tpl",
 		"pkg/database/driver.go":            "mvc/pkg/database/driver.go.tpl",
-		"pkg/httpx/response/response.go":    "mvc/pkg/httpx/response/response.go.tpl",
 		"README.md":                         "mvc/README.md.tpl",
 		".gitignore":                        "mvc/gitignore.tpl",
 	}
@@ -131,7 +131,7 @@ func generateMVCProject(projectDir, projectName, mod string) error {
 		}
 	}
 
-	return nil
+	return httpx.WriteGin(projectDir)
 }
 
 func generateGoMod(projectDir, mod string) error {

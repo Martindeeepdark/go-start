@@ -2,6 +2,7 @@ package controller
 
 import (
 	"github.com/gin-gonic/gin"
+	"{{.Module}}/pkg/httpx/response"
 	"{{.Module}}/internal/service"
 )
 
@@ -19,6 +20,7 @@ func New(svc *service.Service) *Controller {
 
 // RegisterRoutes registers all routes
 func (c *Controller) RegisterRoutes(r *gin.Engine) {
+	response.RegisterHTTPFailures(r)
 	v1 := r.Group("/api/v1")
 	{
 		users := v1.Group("/users")

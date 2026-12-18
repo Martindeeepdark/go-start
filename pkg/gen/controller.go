@@ -47,7 +47,6 @@ func (g *DatabaseGenerator) renderControllerTemplate(outputPath string, config C
 package controller
 
 import (
-	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -92,12 +91,12 @@ func New{{.ModelName}}Controller(service *service.{{.ModelName}}Service) *{{.Mod
 func (c *{{.ModelName}}Controller) Create(ctx *gin.Context) {
 	var {{ToLowerCamelCase .ModelName}} model.{{.ModelName}}
 	if err := ctx.ShouldBindJSON(&{{ToLowerCamelCase .ModelName}}); err != nil {
-		response.Error(ctx, http.StatusBadRequest, "参数错误: "+err.Error())
+		response.BadRequest(ctx, "参数错误")
 		return
 	}
 
 	if err := c.service.Create(ctx, &{{ToLowerCamelCase .ModelName}}); err != nil {
-		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		response.FailLookup(ctx, err, service.Err{{.ModelName}}NotFound)
 		return
 	}
 
@@ -118,17 +117,13 @@ func (c *{{.ModelName}}Controller) GetByID(ctx *gin.Context) {
 	idStr := ctx.Param("id")
 	id, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil {
-		response.Error(ctx, http.StatusBadRequest, "无效的ID")
+		response.BadRequest(ctx, "无效的ID")
 		return
 	}
 
 	{{ToLowerCamelCase .ModelName}}, err := c.service.GetByID(ctx, uint(id))
 	if err != nil {
-		if err == service.Err{{.ModelName}}NotFound {
-			response.Error(ctx, http.StatusNotFound, err.Error())
-			return
-		}
-		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		response.FailLookup(ctx, err, service.Err{{.ModelName}}NotFound)
 		return
 	}
 
@@ -150,19 +145,19 @@ func (c *{{.ModelName}}Controller) Update(ctx *gin.Context) {
 	idStr := ctx.Param("id")
 	id, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil {
-		response.Error(ctx, http.StatusBadRequest, "无效的ID")
+		response.BadRequest(ctx, "无效的ID")
 		return
 	}
 
 	var {{ToLowerCamelCase .ModelName}} model.{{.ModelName}}
 	if err := ctx.ShouldBindJSON(&{{ToLowerCamelCase .ModelName}}); err != nil {
-		response.Error(ctx, http.StatusBadRequest, "参数错误: "+err.Error())
+		response.BadRequest(ctx, "参数错误")
 		return
 	}
 
 	{{ToLowerCamelCase .ModelName}}.ID = uint(id)
 	if err := c.service.Update(ctx, &{{ToLowerCamelCase .ModelName}}); err != nil {
-		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		response.FailLookup(ctx, err, service.Err{{.ModelName}}NotFound)
 		return
 	}
 
@@ -183,12 +178,12 @@ func (c *{{.ModelName}}Controller) Delete(ctx *gin.Context) {
 	idStr := ctx.Param("id")
 	id, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil {
-		response.Error(ctx, http.StatusBadRequest, "无效的ID")
+		response.BadRequest(ctx, "无效的ID")
 		return
 	}
 
 	if err := c.service.Delete(ctx, uint(id)); err != nil {
-		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		response.FailLookup(ctx, err, service.Err{{.ModelName}}NotFound)
 		return
 	}
 
@@ -212,7 +207,7 @@ func (c *{{.ModelName}}Controller) List(ctx *gin.Context) {
 
 	{{ToLowerCamelCase .ModelName}}s, total, err := c.service.List(ctx, page, pageSize)
 	if err != nil {
-		response.Error(ctx, http.StatusInternalServerError, err.Error())
+		response.FailLookup(ctx, err, service.Err{{.ModelName}}NotFound)
 		return
 	}
 

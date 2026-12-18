@@ -10,17 +10,20 @@ import (
 var (
 	// Version is set by build flags or git tag
 	// If not set, defaults to "dev"
-	Version = "v1.3.5"
+	Version = "v1.4.0"
 )
 
 func main() {
 	var rootCmd = &cobra.Command{
-		Use:     "go-start",
-		Short:   "Go Web 项目脚手架 & 代码生成器",
-		Long:    `go-start 帮助你快速创建基于 Gin 框架的 Go Web 项目，并可从数据库自动生成完整的 CRUD API。`,
-		Version: Version,
+		Use:           "go-start",
+		Short:         "Go Web 项目脚手架 & 代码生成器",
+		Long:          `从模板创建 Go 项目，在已有模块中新增 HTTP 接口、维护路由和检查 SQL 迁移。`,
+		Version:       Version,
+		SilenceErrors: true,
 	}
 
+	rootCmd.AddCommand(newProjectCmd(), newInspectCmd())
+	rootCmd.AddCommand(newMakeCmd(), newRouteCmd(), newCheckCmd())
 	rootCmd.AddCommand(newCreateCmd())
 	rootCmd.AddCommand(newGenCmd())
 	rootCmd.AddCommand(newDoctorCmd())

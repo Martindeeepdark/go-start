@@ -1,0 +1,34 @@
+files:
+  - path: internal/application/{{.Group}}/{{.Name}}_job.go
+    body: |
+      package {{.Group}}
+
+      import "context"
+
+      type {{.Type}}Job struct {
+          Run func(context.Context, string) error
+      }
+
+      func (j {{.Type}}Job) Handle(ctx context.Context, id string) error {
+          return j.Run(ctx, id)
+      }
+  - path: internal/application/{{.Group}}/{{.Name}}_job_test.go
+    body: |
+      package {{.Group}}
+
+      import (
+          "context"
+          "errors"
+          "testing"
+      )
+
+      func Test{{.Type}}JobReturnsFailure(t *testing.T) {
+          failure := errors.New("temporary failure")
+          job := {{.Type}}Job{Run: func(ctx context.Context, id string) error {
+              if id != "42" { t.Fatalf("unexpected id %s", id) }
+              return failure
+          }}
+          if err := job.Handle(context.Background(), "42"); !errors.Is(err, failure) {
+              t.Fatalf("worker lost error: %v", err)
+          }
+      }

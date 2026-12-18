@@ -14,6 +14,7 @@ var (
 	genDSN         string
 	genTables      string
 	genOutput      string
+	genSQLOutput   string
 	genSQLFile     string
 	genInteractive bool
 	genConfig      string
@@ -70,7 +71,7 @@ func newGenDbCmd() *cobra.Command {
 	cmd.Flags().StringVar(&genTables, "tables", "", "要生成的表名，逗号分隔 (如: users,articles)，支持通配符 (user*)")
 	cmd.Flags().BoolVar(&genInteractive, "interactive", false, "交互式选择表（推荐）")
 	cmd.Flags().StringVar(&genConfig, "config", "", "从配置文件读取表列表")
-	cmd.Flags().StringVar(&genOutput, "output", "./internal", "输出目录")
+	cmd.Flags().StringVar(&genOutput, "output", "./generated", "新项目根目录，必须为空或不存在")
 	cmd.Flags().StringVar(&genModule, "module", "", "Go 模块路径 (如: github.com/user/my-api)")
 
 	return cmd
@@ -86,7 +87,7 @@ func newGenSqlCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&genSQLFile, "file", "", "SQL 文件路径 (必填)")
-	cmd.Flags().StringVar(&genOutput, "output", "./internal", "输出目录")
+	cmd.Flags().StringVar(&genSQLOutput, "output", "./internal", "输出目录")
 
 	return cmd
 }
@@ -95,6 +96,10 @@ func runGenDb(cmd *cobra.Command, args []string) error {
 	// 验证参数
 	if genDSN == "" {
 		return fmt.Errorf("请提供数据库连接字符串 (--dsn)")
+	}
+
+	if err := gen.CheckOutput(genOutput); err != nil {
+		return err
 	}
 
 	// 解析要生成的表列表
@@ -182,7 +187,7 @@ func runGenSql(cmd *cobra.Command, args []string) error {
 
 	generator := gen.NewSQLGenerator(gen.Config{
 		SQLFile: genSQLFile,
-		Output:  genOutput,
+		Output:  genSQLOutput,
 	})
 
 	if err := generator.Generate(); err != nil {

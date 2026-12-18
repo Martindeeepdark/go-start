@@ -17,9 +17,6 @@ func (g *DatabaseGenerator) GenerateGoMod() error {
 	}
 
 	outputPath := g.config.Output
-	if outputPath == "./internal" {
-		outputPath = "."
-	}
 
 	// 创建 go.mod 文件
 	goModPath := filepath.Join(outputPath, "go.mod")

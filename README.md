@@ -1,64 +1,53 @@
 # go-start
 
-<div align="center">
-
-**🚀 5 分钟从数据库到可用 API**
-
-[![Go Version](https://img.shields.io/badge/Go-1.21+-00ADD8?style=flat&logo=go)](https://golang.org/)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-
-</div>
-
----
-
-## 📖 简介
-
-**go-start** 是一个数据库驱动的 Go API 代码生成器，帮助你在 5 分钟内从现有数据库生成完整的 CRUD API。
-
-### 核心特性
-
-- ✅ **自动生成完整分层代码**：Model、Repository、Service、Controller、Routes
-- 🔒 **类型安全**：基于 GORM Gen，编译时检查，IDE 自动补全
-- ⚡ **索引查询自动生成**：基于数据库索引自动生成高效查询方法
-- 💾 **内置缓存支持**：Service 层自动集成 Redis 缓存
-- 🏗️ **灵活的架构**：支持 MVC 和 DDD 两种架构模式
-- 🎯 **开箱即用**：自动生成 `main.go` 和 `go.mod`，无需手动配置
-
----
-
-## 🎯 适用场景
-
-| 你的需求 | go-start | 其他工具 |
-|---------|----------|---------|
-| 有数据库设计，想快速生成 API | ✅ 完美适配 | ❌ 需要手动编写 |
-| 想要类型安全的查询 API | ✅ GORM Gen | 🟡 运行时魔法字符串 |
-| 需要快速迭代和原型开发 | ✅ 重新生成即可 | ❌ 手动维护成本高 |
-| 新人快速上手 Go Web 开发 | ✅ 详细中文注释 | 🟡 需要理解架构 |
-| 高级工程师的 DDD 架构 | ✅ 即插即用 | 🟡 需要手动搭建 |
-
----
-
-## 🚀 快速开始
-
-### 一键安装 (推荐)
+在 Go 模块中新增接口、同步路由、维护 SQL 迁移，也可以从 Git 或本地模板新建项目。可运行 `go install github.com/Martindeeepdark/go-start/cmd/go-start@v1.4.0` 安装，也可从源码构建。
 
 ```bash
-# macOS/Linux 一键安装脚本
-curl -sSL https://raw.githubusercontent.com/Martindeeepdark/go-start/main/install.sh | bash
-
-# 或者手动下载运行
-wget https://raw.githubusercontent.com/Martindeeepdark/go-start/main/install.sh
-chmod +x install.sh
-./install.sh
+go build -o bin/go-start ./cmd/go-start
+export PATH="$PWD/bin:$PATH"
 ```
 
-安装完成后,就可以直接使用:
+## 已有项目
+
+在服务的 go.mod 所在目录执行，无需先运行 new。
 
 ```bash
-go-start create my-api          # 创建新项目
-go-start create --wizard       # 交互式创建
-go-start gen db --help          # 查看数据库生成命令
+go-start make action orders/show --method GET --path '/v1/orders/{id}'
+go-start make action orders/cancel --method POST --path '/v1/orders/{id}/cancel'
+go-start route list
+go-start make migration add_cancelled_at --source orders_mysql
+go-start check
 ```
+
+新建接口默认返回 501。接入服务入口、实现业务、改写断言并补全迁移前，check 会报错。跨版本检查可以加 `--base origin/main`。[两轮迭代示例、Kratos 接入和 CI 检查](docs/iteration.md)
+
+| 需求 | 命令 | 写入范围 |
+| --- | --- | --- |
+| 新增 HTTP 动作 | make action | 新方法、测试和首次创建的 Handler，更新生成路由表 |
+| 新增业务码 | make error | 生成错误常量和构造函数，检查重复定义 |
+| 为已有模块补充响应包 | make response | 仅在缺失时创建标准库响应文件 |
+| 改路由或删除接口 | route sync | 仅重建路由表，手改过的生成文件会触发保护 |
+| 按数据源添加迁移 | make migration | 每个数据源独立的 up/down 文件 |
+| 复用项目自己的开发约定 | make recipe | 按项目 YAML 模板创建一组新 Go 文件 |
+| 从数据库导出整套 CRUD | gen db | 仅允许空目录或新目录，默认 ./generated |
+
+业务失败按 HTTP 200 和独立业务码返回。鉴权、限流和系统错误保留相应 HTTP 状态。详见[响应格式与接入步骤](docs/responses.md)。
+
+上述写入型 make 命令与 route sync 均支持 `--dry-run --json`。旧的 create 只允许新目录。现有服务不要反复执行全量 CRUD 生成，先在独立目录导出并审查差异。
+
+### 从已有模板创建项目
+
+从源码构建 CLI 需要 Go 1.24+。Git 模板还需要本机的 Git 命令。
+`create` 沿用内置 MVC 模板，`new` 使用指定的完整 Go 模块。
+
+```bash
+go-start new order-api --repo https://github.com/Martindeeepdark/kratos_template.git \
+  --branch main --module example.org/order-api
+go-start inspect order-api --json
+```
+
+先预览可加 `--dry-run --json`。本地模板可以直接传 `--local ../layouts --path ddd`。
+[模板别名、版本固定、缓存与文件处理规则](docs/templates.md)
 
 ### 手动安装
 
@@ -151,53 +140,9 @@ user, err := userService.GetByID(ctx, 1)
 
 ---
 
-## 📊 与其他工具对比
+## 构建要求
 
-### vs nunu
-
-| 特性 | go-start | nunu |
-|------|----------|------|
-| **核心理念** | 数据库驱动生成 | 项目脚手架 |
-| **从数据库生成** | ✅ 1 分钟生成完整 CRUD | ❌ 需要手动编写 |
-| **类型安全** | ✅ GORM Gen (编译时) | 🟡 GORM (运行时) |
-| **架构选择** | ✅ MVC + DDD | 🟡 固定架构 |
-| **依赖注入** | ✅ 手动 + 可选 Wire | ✅ Wire |
-| **学习曲线** | ✅ 新人友好 | 🟡 需要理解架构 |
-
-**使用建议**：
-- ✅ **go-start**：有数据库设计，想快速生成 API
-- ✅ **nunu**：从零开始搭建项目架构
-
-### vs 手动开发
-
-| 对比项 | go-start | 手动开发 |
-|--------|----------|---------|
-| 开发时间 | 5 分钟 | 2-3 天 |
-| 代码质量 | 生产级 | 因人而异 |
-| 维护成本 | 低（重新生成） | 高（手动维护） |
-| 类型安全 | ✅ | ❌ |
-| 最佳实践 | ✅ 自动遵循 | 需要经验 |
-
----
-
-## 🛠️ 安装
-
-### 系统要求
-
-- ✅ **Go 1.21 - 1.23** （推荐 1.21）
-  - ⚠️ **注意**：Go 1.24+ 与 golang.org/x/tools 存在已知兼容性问题
-  - 详见：[Go 版本要求](QUICKSTART.md)
-- ✅ **MySQL 5.7+** 或 **PostgreSQL 12+**
-
-### 检查 Go 版本
-
-\`\`\`bash
-go version
-# 输出示例：go version go1.21.0 darwin/amd64 ✅
-# 输出示例：go version go1.24.0 darwin/amd64 ❌
-\`\`\`
-
-**如果版本不兼容**，请先安装正确的 Go 版本。
+从源码构建以 go.mod 中的版本为准。只有从数据库导出 CRUD 需要准备数据库。增量路由要求目标项目使用 Go 1.22+ 的 ServeMux 语义。
 
 ### 从源码安装
 
@@ -211,7 +156,7 @@ sudo mv bin/go-start /usr/local/bin/
 ### 使用 go install
 
 ```bash
-go install github.com/yourname/go-start@latest
+go install github.com/Martindeeepdark/go-start/cmd/go-start@latest
 ```
 
 ### 验证安装
@@ -258,17 +203,14 @@ go-start gen db \
   --tables=users \
   --module=github.com/username/my-api
 
-# 使用 DDD 架构
-go-start gen db \
-  --dsn="..." \
-  --tables=users \
-  --arch=ddd
+# 使用本地 DDD 项目模板
+go-start new order-api --local ../layouts/ddd --module example.org/order-api
 
 # 指定输出目录
 go-start gen db \
   --dsn="..." \
   --tables=users \
-  --output=./my-api/internal
+  --output=./my-api
 ```
 
 ---
@@ -305,7 +247,7 @@ my-api/
 └── README.md                    # 项目说明
 ```
 
-### DDD 架构（可选）
+### DDD 项目示例（目录由所选模板决定）
 
 ```
 my-api/
@@ -371,31 +313,6 @@ my-api/
 5. 开启 Pull Request
 
 详见 [贡献指南](CONTRIBUTING.md)
-
----
-
-## 📝 路线图
-
-### v0.1.0 (当前版本 - MVP)
-- ✅ gen db 命令（从数据库生成代码）
-- ✅ MVC 架构支持
-- ✅ 类型安全查询（GORM Gen）
-- ✅ 索引查询自动生成
-- ✅ 自动生成 main.go 和 go.mod
-
-### v0.2.0 (计划中)
-- 🔨 DDD 架构完善
-- 🔨 交互式向导优化
-- 🔨 单元测试模板生成
-- 🔨 错误提示优化
-- 🔨 进度条显示
-
-### v0.3.0 (规划中)
-- 🔮 Spec-Kit 支持（从 YAML 规范生成）
-- 🔮 代码增量更新（不覆盖自定义代码）
-- 🔮 Wire 依赖注入集成
-- 🔮 Swagger 文档自动生成
-- 🔮 SQLite 和 MongoDB 支持
 
 ---
 

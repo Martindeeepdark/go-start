@@ -67,6 +67,9 @@ func NewDatabaseGenerator(config Config) *DatabaseGenerator {
 
 // Generate 生成代码
 func (g *DatabaseGenerator) Generate() error {
+	if err := CheckOutput(g.config.Output); err != nil {
+		return err
+	}
 	fmt.Println("🔧 正在初始化 GORM Gen...")
 
 	// 0. 检查 Go 版本
