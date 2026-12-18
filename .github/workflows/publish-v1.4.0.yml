@@ -1,0 +1,69 @@
+name: Publish go-start v1.4.0
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v1.4.0.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.event.before == '6d889641d3f1f47aaa755833b65eeb813957431a'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: v1.4.0
+      COMMIT: 6d889641d3f1f47aaa755833b65eeb813957431a
+      BUILD: '50258404704'
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify the successful main build and its five artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$BUILD" | jq -e --arg sha "$COMMIT" '
+            .conclusion == "success" and .head_sha == $sha and .head_branch == "main"
+            and .event == "push" and .path == ".github/workflows/go.yml"'
+          gh run download "$BUILD" --dir artifacts
+          mkdir dist
+          for os in linux darwin; do
+            for arch in amd64 arm64; do
+              name="go-start-$os-$arch"
+              cp "artifacts/$name/$name.tar.gz" dist/
+              test "$(tar tzf "dist/$name.tar.gz")" = "$name"
+            done
+          done
+          cp artifacts/go-start-windows-amd64/go-start-windows-amd64.exe.zip dist/
+          test "$(unzip -Z1 dist/go-start-windows-amd64.exe.zip)" = go-start-windows-amd64.exe
+          (cd dist && sha256sum *.tar.gz *.zip > SHA256SUMS)
+      - name: Publish the verified commit and archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$VERSION" --jq 'length')" = 0
+          cat > release.md <<'NOTES'
+          ## go-start v1.4.0
+
+          - 用 `new` 从 Git 或本地模板创建项目，`inspect` 查看模板来源。
+          - 在已有模块中新增 HTTP 接口、业务错误码、分数据源 SQL 迁移文件和自定义模板。使用 `route list`、`route sync`、`check --base` 检查变更。
+          - 业务失败通过 HTTP 200 和业务码表达。未匹配路由时保留框架原生 HTTP 404，鉴权和系统错误保留对应状态。
+
+          ### 升级注意事项
+
+          `gen db` 默认写入 `./generated`，拒绝覆盖非空目录。已有 Handler 不会被自动改写。迁移文件由项目已有工具执行。详见[增量开发](https://github.com/Martindeeepdark/go-start/blob/v1.4.0/docs/iteration.md)和[响应约定](https://github.com/Martindeeepdark/go-start/blob/v1.4.0/docs/responses.md)。
+
+          ### 安装
+
+          ```bash
+          go install github.com/Martindeeepdark/go-start/cmd/go-start@v1.4.0
+          go-start --version
+          ```
+
+          也可下载对应平台的压缩包，使用 SHA256SUMS 校验后解压，将其中的可执行文件重命名为 go-start（Windows 使用 go-start.exe）。
+          NOTES
+          gh release create "$VERSION" --target "$COMMIT" --title "go-start $VERSION" --notes-file release.md dist/*
