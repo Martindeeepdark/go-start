@@ -142,9 +142,11 @@ func generateMVCProject(projectDir, projectName, mod string) error {
 func generateGoMod(projectDir, mod string) error {
 	content := fmt.Sprintf(`module %s
 
-go 1.21
+go 1.24.0
 
 require (
+	github.com/Martindeeepdark/go-common v0.2.1
+	github.com/danielgtaylor/huma/v2 v2.32.0
 	github.com/gin-gonic/gin v1.10.0
 	github.com/spf13/viper v1.18.2
 	go.uber.org/zap v1.27.0
