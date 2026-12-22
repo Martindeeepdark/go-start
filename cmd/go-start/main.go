@@ -10,7 +10,7 @@ import (
 var (
 	// Version is set by build flags or git tag
 	// If not set, defaults to "dev"
-	Version = "v1.5.0"
+	Version = "v1.6.0"
 )
 
 func main() {
@@ -26,6 +26,7 @@ func main() {
 	rootCmd.AddCommand(newMakeCmd(), newRouteCmd(), newCheckCmd())
 	rootCmd.AddCommand(newCreateCmd())
 	rootCmd.AddCommand(newGenCmd())
+	rootCmd.AddCommand(newOpenAPICmd())
 	rootCmd.AddCommand(newDoctorCmd())
 	rootCmd.AddCommand(newVersionCmd())
 

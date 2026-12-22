@@ -80,6 +80,8 @@ type templateData struct {
 func generateMVCProject(projectDir, projectName, mod string) error {
 	dirs := []string{
 		"cmd/server",
+		"cmd/openapi",
+		".github/workflows",
 		"internal/controller",
 		"internal/service",
 		"internal/repository",
@@ -122,6 +124,9 @@ func generateMVCProject(projectDir, projectName, mod string) error {
 		"pkg/database/database.go":          "mvc/pkg/database/database.go.tpl",
 		"pkg/database/driver.go":            "mvc/pkg/database/driver.go.tpl",
 		"README.md":                         "mvc/README.md.tpl",
+		"Makefile":                          "mvc/Makefile.tpl",
+		"cmd/openapi/main.go":               "mvc/cmd/openapi/main.go.tpl",
+		".github/workflows/build.yml":       "mvc/ci/build.yml.tpl",
 		".gitignore":                        "mvc/gitignore.tpl",
 	}
 
