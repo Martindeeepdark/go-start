@@ -47,8 +47,6 @@ func (g *DatabaseGenerator) renderControllerTemplate(outputPath string, config C
 package controller
 
 import (
-	"strconv"
-
 	"github.com/gin-gonic/gin"
 	"{{.ModulePath}}/internal/model"
 	"{{.ModulePath}}/internal/service"
@@ -78,6 +76,17 @@ func New{{.ModelName}}Controller(service *service.{{.ModelName}}Service) *{{.Mod
 	}
 }
 
+// {{.ModelName}}IDRequest 是按 ID 查询或删除{{.ModelName}}的请求
+type {{.ModelName}}IDRequest struct {
+	ID uint ` + "`json:\"id\" binding:\"required\"`" + `
+}
+
+// {{.ModelName}}ListRequest 是分页查询{{.ModelName}}的请求
+type {{.ModelName}}ListRequest struct {
+	Page     int ` + "`json:\"page\" binding:\"omitempty,min=1\"`" + `
+	PageSize int ` + "`json:\"page_size\" binding:\"omitempty,min=1,max=100\"`" + `
+}
+
 // Create 创建 {{.ModelName}}
 //
 // @Summary 创建{{.ModelName}}
@@ -87,7 +96,7 @@ func New{{.ModelName}}Controller(service *service.{{.ModelName}}Service) *{{.Mod
 // @Produce json
 // @Param {{ToLowerCamelCase .ModelName}} body model.{{.ModelName}} true "{{.ModelName}}信息"
 // @Success 200 {object} response.Response
-// @Router /api/v1/{{ToLowerCamelCase .ModelName}}s [post]
+// @Router /api/v1/{{ToLowerCamelCase .ModelName}}s/create [post]
 func (c *{{.ModelName}}Controller) Create(ctx *gin.Context) {
 	var {{ToLowerCamelCase .ModelName}} model.{{.ModelName}}
 	if err := ctx.ShouldBindJSON(&{{ToLowerCamelCase .ModelName}}); err != nil {
@@ -110,18 +119,17 @@ func (c *{{.ModelName}}Controller) Create(ctx *gin.Context) {
 // @Tags {{.ModelName}}
 // @Accept json
 // @Produce json
-// @Param id path int true "{{.ModelName}} ID"
+// @Param body body {{.ModelName}}IDRequest true "{{.ModelName}} ID"
 // @Success 200 {object} response.Response
-// @Router /api/v1/{{ToLowerCamelCase .ModelName}}s/{id} [get]
+// @Router /api/v1/{{ToLowerCamelCase .ModelName}}s/detail [post]
 func (c *{{.ModelName}}Controller) GetByID(ctx *gin.Context) {
-	idStr := ctx.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
+	var req {{.ModelName}}IDRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(ctx, "无效的ID")
 		return
 	}
 
-	{{ToLowerCamelCase .ModelName}}, err := c.service.GetByID(ctx, uint(id))
+	{{ToLowerCamelCase .ModelName}}, err := c.service.GetByID(ctx, req.ID)
 	if err != nil {
 		response.FailLookup(ctx, err, service.Err{{.ModelName}}NotFound)
 		return
@@ -137,25 +145,20 @@ func (c *{{.ModelName}}Controller) GetByID(ctx *gin.Context) {
 // @Tags {{.ModelName}}
 // @Accept json
 // @Produce json
-// @Param id path int true "{{.ModelName}} ID"
-// @Param {{ToLowerCamelCase .ModelName}} body model.{{.ModelName}} true "{{.ModelName}}信息"
+// @Param {{ToLowerCamelCase .ModelName}} body model.{{.ModelName}} true "{{.ModelName}}信息，ID 指向要更新的记录"
 // @Success 200 {object} response.Response
-// @Router /api/v1/{{ToLowerCamelCase .ModelName}}s/{id} [put]
+// @Router /api/v1/{{ToLowerCamelCase .ModelName}}s/update [post]
 func (c *{{.ModelName}}Controller) Update(ctx *gin.Context) {
-	idStr := ctx.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		response.BadRequest(ctx, "无效的ID")
-		return
-	}
-
 	var {{ToLowerCamelCase .ModelName}} model.{{.ModelName}}
 	if err := ctx.ShouldBindJSON(&{{ToLowerCamelCase .ModelName}}); err != nil {
 		response.BadRequest(ctx, "参数错误")
 		return
 	}
+	if {{ToLowerCamelCase .ModelName}}.ID == 0 {
+		response.BadRequest(ctx, "无效的ID")
+		return
+	}
 
-	{{ToLowerCamelCase .ModelName}}.ID = uint(id)
 	if err := c.service.Update(ctx, &{{ToLowerCamelCase .ModelName}}); err != nil {
 		response.FailLookup(ctx, err, service.Err{{.ModelName}}NotFound)
 		return
@@ -171,18 +174,17 @@ func (c *{{.ModelName}}Controller) Update(ctx *gin.Context) {
 // @Tags {{.ModelName}}
 // @Accept json
 // @Produce json
-// @Param id path int true "{{.ModelName}} ID"
+// @Param body body {{.ModelName}}IDRequest true "{{.ModelName}} ID"
 // @Success 200 {object} response.Response
-// @Router /api/v1/{{ToLowerCamelCase .ModelName}}s/{id} [delete]
+// @Router /api/v1/{{ToLowerCamelCase .ModelName}}s/delete [post]
 func (c *{{.ModelName}}Controller) Delete(ctx *gin.Context) {
-	idStr := ctx.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
+	var req {{.ModelName}}IDRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(ctx, "无效的ID")
 		return
 	}
 
-	if err := c.service.Delete(ctx, uint(id)); err != nil {
+	if err := c.service.Delete(ctx, req.ID); err != nil {
 		response.FailLookup(ctx, err, service.Err{{.ModelName}}NotFound)
 		return
 	}
@@ -197,15 +199,23 @@ func (c *{{.ModelName}}Controller) Delete(ctx *gin.Context) {
 // @Tags {{.ModelName}}
 // @Accept json
 // @Produce json
-// @Param page query int false "页码" default(1)
-// @Param page_size query int false "每页数量" default(20)
+// @Param body body {{.ModelName}}ListRequest true "分页参数"
 // @Success 200 {object} response.Response
-// @Router /api/v1/{{ToLowerCamelCase .ModelName}}s [get]
+// @Router /api/v1/{{ToLowerCamelCase .ModelName}}s/list [post]
 func (c *{{.ModelName}}Controller) List(ctx *gin.Context) {
-	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
-	pageSize, _ := strconv.Atoi(ctx.DefaultQuery("page_size", "20"))
+	var req {{.ModelName}}ListRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(ctx, "参数错误")
+		return
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 20
+	}
 
-	{{ToLowerCamelCase .ModelName}}s, total, err := c.service.List(ctx, page, pageSize)
+	{{ToLowerCamelCase .ModelName}}s, total, err := c.service.List(ctx, req.Page, req.PageSize)
 	if err != nil {
 		response.FailLookup(ctx, err, service.Err{{.ModelName}}NotFound)
 		return
@@ -214,8 +224,8 @@ func (c *{{.ModelName}}Controller) List(ctx *gin.Context) {
 	response.Success(ctx, gin.H{
 		"list":      {{ToLowerCamelCase .ModelName}}s,
 		"total":     total,
-		"page":      page,
-		"page_size": pageSize,
+		"page":      req.Page,
+		"page_size": req.PageSize,
 	})
 }
 `

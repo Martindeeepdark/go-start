@@ -372,12 +372,13 @@ func (g *DatabaseGenerator) generateAPIEndpoints(modelNames []string) string {
 
 	for _, name := range modelNames {
 		lowerName := toLowerCamelCaseMain(name)
-		endpoints += fmt.Sprintf("### %s\n", name)
-		endpoints += fmt.Sprintf("- 获取列表: `GET /api/v1/%s`\n", lowerName)
-		endpoints += fmt.Sprintf("- 获取详情: `GET /api/v1/%s/:id`\n", lowerName)
-		endpoints += fmt.Sprintf("- 创建: `POST /api/v1/%s`\n", lowerName)
-		endpoints += fmt.Sprintf("- 更新: `PUT /api/v1/%s/:id`\n", lowerName)
-		endpoints += fmt.Sprintf("- 删除: `DELETE /api/v1/%s/:id`\n", lowerName)
+		endpoints += fmt.Sprintf("### %s\n\n", name)
+		endpoints += "业务接口全部使用 POST，参数放在 JSON 请求体里。\n\n"
+		endpoints += fmt.Sprintf("- 获取列表: `POST /api/v1/%s/list`，请求体 `{\"page\": 1, \"page_size\": 20}`\n", lowerName)
+		endpoints += fmt.Sprintf("- 获取详情: `POST /api/v1/%s/detail`，请求体 `{\"id\": 1}`\n", lowerName)
+		endpoints += fmt.Sprintf("- 创建: `POST /api/v1/%s/create`\n", lowerName)
+		endpoints += fmt.Sprintf("- 更新: `POST /api/v1/%s/update`，请求体携带 id 与要更新的字段\n", lowerName)
+		endpoints += fmt.Sprintf("- 删除: `POST /api/v1/%s/delete`，请求体 `{\"id\": 1}`\n", lowerName)
 		endpoints += "\n"
 	}
 
@@ -532,15 +533,19 @@ curl -s $BASE_URL/health
 		content += fmt.Sprintf(`
 # %s
 echo -e "\n2️⃣  获取 %s 列表"
-curl -s $BASE_URL/api/v1/%s
+curl -s -X POST $BASE_URL/api/v1/%s/list \
+  -H "Content-Type: application/json" \
+  -d '{"page":1,"page_size":20}'
 
 echo -e "\n3️⃣  创建 %s"
-curl -s -X POST $BASE_URL/api/v1/%s \
+curl -s -X POST $BASE_URL/api/v1/%s/create \
   -H "Content-Type: application/json" \
   -d '{"name":"test"}'
 
 echo -e "\n4️⃣  获取 %s ID=1"
-curl -s $BASE_URL/api/v1/%s/1
+curl -s -X POST $BASE_URL/api/v1/%s/detail \
+  -H "Content-Type: application/json" \
+  -d '{"id":1}'
 `, name, lowerName, lowerName, lowerName, lowerName, lowerName, lowerName)
 	}
 

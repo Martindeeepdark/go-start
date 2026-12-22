@@ -2,7 +2,6 @@ package controller
 
 import (
 	"errors"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"{{.Module}}/internal/model"
@@ -27,11 +26,23 @@ type CreateRequest struct {
 	Password string `json:"password" binding:"required,min=6"`
 }
 
-// UpdateRequest represents the update user request
+// IDRequest 是只携带用户 ID 的请求
+type IDRequest struct {
+	ID uint `json:"id" binding:"required"`
+}
+
+// UpdateRequest 是更新用户的请求，ID 指向要更新的用户
 type UpdateRequest struct {
+	ID       uint   `json:"id" binding:"required"`
 	Username string `json:"username" binding:"omitempty,min=3,max=50"`
 	Email    string `json:"email" binding:"omitempty,email"`
 	Status   *int   `json:"status" binding:"omitempty,oneof=0 1"`
+}
+
+// ListRequest 是分页查询用户的请求
+type ListRequest struct {
+	Page     int `json:"page" binding:"omitempty,min=1"`
+	PageSize int `json:"page_size" binding:"omitempty,min=1,max=100"`
 }
 
 // Create creates a new user
@@ -60,14 +71,13 @@ func (ctrl *UserController) Create(c *gin.Context) {
 
 // Get gets a user by ID
 func (ctrl *UserController) Get(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
+	var req IDRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "invalid user id")
 		return
 	}
 
-	user, err := ctrl.service.User.GetByID(c.Request.Context(), uint(id))
+	user, err := ctrl.service.User.GetByID(c.Request.Context(), req.ID)
 	if err != nil {
 		writeUserError(c, err)
 		return
@@ -78,20 +88,13 @@ func (ctrl *UserController) Get(c *gin.Context) {
 
 // Update updates a user
 func (ctrl *UserController) Update(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		response.BadRequest(c, "invalid user id")
-		return
-	}
-
 	var req UpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "参数错误")
 		return
 	}
 
-	user, err := ctrl.service.User.GetByID(c.Request.Context(), uint(id))
+	user, err := ctrl.service.User.GetByID(c.Request.Context(), req.ID)
 	if err != nil {
 		writeUserError(c, err)
 		return
@@ -117,14 +120,13 @@ func (ctrl *UserController) Update(c *gin.Context) {
 
 // Delete deletes a user
 func (ctrl *UserController) Delete(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
+	var req IDRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "invalid user id")
 		return
 	}
 
-	if err := ctrl.service.User.Delete(c.Request.Context(), uint(id)); err != nil {
+	if err := ctrl.service.User.Delete(c.Request.Context(), req.ID); err != nil {
 		writeUserError(c, err)
 		return
 	}
@@ -134,19 +136,25 @@ func (ctrl *UserController) Delete(c *gin.Context) {
 
 // List lists users with pagination
 func (ctrl *UserController) List(c *gin.Context) {
-	pageStr := c.DefaultQuery("page", "1")
-	pageSizeStr := c.DefaultQuery("page_size", "20")
+	var req ListRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "参数错误")
+		return
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 20
+	}
 
-	page, _ := strconv.Atoi(pageStr)
-	pageSize, _ := strconv.Atoi(pageSizeStr)
-
-	users, total, err := ctrl.service.User.List(c.Request.Context(), page, pageSize)
+	users, total, err := ctrl.service.User.List(c.Request.Context(), req.Page, req.PageSize)
 	if err != nil {
 		writeUserError(c, err)
 		return
 	}
 
-	response.Success(c, response.PageData{List: users, Total: total, Page: page, PageSize: pageSize})
+	response.Success(c, response.PageData{List: users, Total: total, Page: req.Page, PageSize: req.PageSize})
 }
 
 func writeUserError(c *gin.Context, err error) {

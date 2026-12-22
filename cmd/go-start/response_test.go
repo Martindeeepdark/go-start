@@ -10,8 +10,8 @@ import (
 	"github.com/Martindeeepdark/go-start/pkg/gen"
 )
 
-// Exercise both generated controller stacks with a fake repository. Reuse
-// the CLI's pinned dependencies, without a live database or network.
+// 两套生成路径（create 与 gen db）产出的控制器都用假仓储走一遍真实的 HTTP 请求，
+// 复用 CLI 已固定的依赖，不需要数据库和网络。
 func TestGeneratedResponses(t *testing.T) {
 	for _, kind := range []string{"mvc", "db"} {
 		t.Run(kind, func(t *testing.T) {
@@ -47,6 +47,18 @@ func router(err error)*gin.Engine{
  return g
 }
 `)
+				// create 生成的路由：健康探查可用，业务路由只响应 POST。
+				write("internal/controller/routes_test.go", `package controller
+import(
+ "net/http/httptest"
+ "testing"
+)
+func TestHealth(t *testing.T){
+ w:=httptest.NewRecorder()
+ router(nil).ServeHTTP(w,httptest.NewRequest("GET","/health",nil))
+ if w.Code!=200 || w.Body.String()!="{\"status\":\"ok\"}"{t.Fatal(w.Code,w.Body)}
+}
+`)
 			} else {
 				g := gen.NewDatabaseGenerator(gen.Config{Output: root, Module: mod})
 				table := gen.TableInfo{Name: "users"}
@@ -59,10 +71,17 @@ func router(err error)*gin.Engine{
 				if err := g.GenerateController(table, gen.ControllerConfig{ModelName: "User", ModulePath: mod}); err != nil {
 					t.Fatal(err)
 				}
+				if err := g.GenerateApplicationPackage(mod, []string{"User"}); err != nil {
+					t.Fatal(err)
+				}
+				if err := g.GenerateRoutes([]gen.TableInfo{table}, mod); err != nil {
+					t.Fatal(err)
+				}
 				write("internal/model/user.go", "package model\ntype User struct{ID uint}\n")
 				write("internal/repository/user.go", `package repository
-import ("context";"example.org/shop/internal/model")
+import ("context";"gorm.io/gorm";"example.org/shop/internal/model")
 type UserRepository struct{Err error}
+func NewUserRepository(*gorm.DB)*UserRepository{return &UserRepository{}}
 func(r *UserRepository)GetByID(context.Context,uint)(*model.User,error){return nil,r.Err}
 func(r *UserRepository)Create(context.Context,*model.User)error{return r.Err}
 func(r *UserRepository)Update(context.Context,*model.User)error{return r.Err}
@@ -74,17 +93,43 @@ import (
  "github.com/gin-gonic/gin"
  "example.org/shop/internal/service"
  "example.org/shop/internal/repository"
+ "example.org/shop/pkg/httpx/response"
 )
 func router(err error)*gin.Engine{
  g:=gin.New()
+ response.RegisterHTTPFailures(g)
  c:=NewUserController(service.NewUserService(&repository.UserRepository{Err:err}))
- g.GET("/api/v1/users/:id",c.GetByID)
+ g.POST("/api/v1/users/detail",c.GetByID)
  return g
 }
 `)
+				// gen db 生成的路由表：健康探查可用，业务路由只响应 POST。
+				write("internal/routes/http_test.go", `package routes_test
+import(
+ "encoding/json"
+ "net/http/httptest"
+ "testing"
+ "github.com/gin-gonic/gin"
+ "example.org/shop/internal/routes"
+ "example.org/shop/pkg/httpx/response"
+)
+func TestRoutes(t *testing.T){
+ g:=gin.New()
+ routes.RegisterRoutes(g)
+ w:=httptest.NewRecorder()
+ g.ServeHTTP(w,httptest.NewRequest("GET","/health",nil))
+ if w.Code!=200 || w.Body.String()!="{\"status\":\"ok\"}"{t.Fatal(w.Code,w.Body)}
+ w=httptest.NewRecorder()
+ g.ServeHTTP(w,httptest.NewRequest("GET","/api/v1/users/list",nil))
+ var b response.Response
+ if w.Code!=405 || json.Unmarshal(w.Body.Bytes(),&b)!=nil || b.Code!=10008{t.Fatal(w.Code,w.Body)}
+}
+`)
 			}
+			// 业务参数全部从 JSON 请求体读取，ID 由路径参数改为请求体字段。
 			write("internal/controller/http_test.go", `package controller
 import(
+ "bytes"
  "encoding/json"
  "errors"
  "fmt"
@@ -97,14 +142,20 @@ import(
 func TestHTTP(t *testing.T){
  for _,tc:=range []struct{id string;err error;status,code int}{
   {"bad",nil,200,10001},
+  {"0",nil,200,10001},
   {"42",fmt.Errorf("private: %w",gorm.ErrRecordNotFound),200,10005},
   {"43",errors.New("private db connection"),500,20001},
  }{
   w:=httptest.NewRecorder()
-  router(tc.err).ServeHTTP(w,httptest.NewRequest("GET","/api/v1/users/"+tc.id,nil))
+  router(tc.err).ServeHTTP(w,httptest.NewRequest("POST","/api/v1/users/detail",bytes.NewBufferString("{\"id\":"+tc.id+"}")))
   var b response.Response
-  if json.Unmarshal(w.Body.Bytes(),&b)!=nil || w.Code!=tc.status || b.Code!=tc.code || b.TraceID=="" || strings.Contains(w.Body.String(),"private"){t.Fatal(w.Code,w.Body)}
+  if json.Unmarshal(w.Body.Bytes(),&b)!=nil || w.Code!=tc.status || b.Code!=tc.code || b.TraceID=="" || strings.Contains(w.Body.String(),"private"){t.Fatal(tc.id,w.Code,w.Body)}
  }
+ // 业务路由只允许 POST：GET 得到 405 与业务码 10008。
+ w:=httptest.NewRecorder()
+ router(nil).ServeHTTP(w,httptest.NewRequest("GET","/api/v1/users/detail",nil))
+ var b response.Response
+ if w.Code!=405 || json.Unmarshal(w.Body.Bytes(),&b)!=nil || b.Code!=10008{t.Fatal(w.Code,w.Body)}
 }
 `)
 			for _, name := range []string{"go.mod", "go.sum"} {
@@ -117,7 +168,11 @@ func TestHTTP(t *testing.T){
 				}
 				write(name, string(b))
 			}
-			cmd := exec.CommandContext(t.Context(), "go", "test", "-mod=readonly", "-count=1", "./internal/controller")
+			packages := []string{"./internal/controller"}
+			if kind == "db" {
+				packages = append(packages, "./internal/routes", "./internal/application")
+			}
+			cmd := exec.CommandContext(t.Context(), "go", append([]string{"test", "-mod=readonly", "-count=1"}, packages...)...)
 			cmd.Dir = root
 			cmd.Env = append(os.Environ(), "GOWORK=off", "GOPROXY=off", "GOTOOLCHAIN=local")
 			if out, err := cmd.CombinedOutput(); err != nil {

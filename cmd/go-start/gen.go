@@ -161,7 +161,7 @@ func runGenDb(cmd *cobra.Command, args []string) error {
 	fmt.Println("  ✓ Model (数据模型)")
 	fmt.Println("  ✓ Repository (数据访问层 + CRUD + 高级查询)")
 	fmt.Println("  ✓ Service (业务逻辑层 + 缓存)")
-	fmt.Println("  ✓ Controller (HTTP 处理器 + RESTful API)")
+	fmt.Println("  ✓ Controller (HTTP 处理器，接口全部为 POST)")
 	fmt.Println("  ✓ Routes (路由注册)")
 
 	fmt.Print("\n🚀 下一步:\n")

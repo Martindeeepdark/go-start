@@ -38,6 +38,8 @@ func (g *DatabaseGenerator) renderRoutesTemplate(outputPath string, tables []Tab
 package routes
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"{{.ModulePath}}/pkg/httpx/response"
 	"{{.ModulePath}}/internal/application"
@@ -46,13 +48,14 @@ import (
 
 // RegisterRoutes 注册所有路由
 //
+// 业务接口全部使用 POST，参数从 JSON 请求体读取；健康探查供容器探针调用。
 // 此函数在 main.go 的 startHttpServer() 中调用
 // 使用 application 包中已初始化的 Controller
 func RegisterRoutes(r *gin.Engine) {
 	response.RegisterHTTPFailures(r)
-	// 健康检查
+	// 健康探查接口，供容器探针调用。
 	r.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{
+		c.JSON(http.StatusOK, gin.H{
 			"status": "ok",
 		})
 	})
@@ -74,11 +77,11 @@ func register{{.Name}}Routes(router gin.IRouter) {
 
 	group := router.Group("/{{ToLowerCamelCase .Name}}s")
 	{
-		group.POST("", ctrl.Create)
-		group.GET("", ctrl.List)
-		group.GET("/:id", ctrl.GetByID)
-		group.PUT("/:id", ctrl.Update)
-		group.DELETE("/:id", ctrl.Delete)
+		group.POST("/create", ctrl.Create)
+		group.POST("/list", ctrl.List)
+		group.POST("/detail", ctrl.GetByID)
+		group.POST("/update", ctrl.Update)
+		group.POST("/delete", ctrl.Delete)
 	}
 }
 {{end}}

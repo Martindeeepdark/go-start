@@ -70,12 +70,14 @@ GET /health
 
 ### User APIs
 
+业务接口全部使用 POST，参数放在 JSON 请求体里。
+
 ```
-POST   /api/v1/users        # Create user
-GET    /api/v1/users        # List users
-GET    /api/v1/users/:id    # Get user
-PUT    /api/v1/users/:id    # Update user
-DELETE /api/v1/users/:id    # Delete user
+POST /api/v1/users/create   # Create user
+POST /api/v1/users/list     # List users, body: {"page": 1, "page_size": 20}
+POST /api/v1/users/detail   # Get user, body: {"id": 1}
+POST /api/v1/users/update   # Update user, body: {"id": 1, ...}
+POST /api/v1/users/delete   # Delete user, body: {"id": 1}
 ```
 
 ## Configuration
@@ -93,7 +95,7 @@ Edit `config.yaml` to configure:
 2. Create repository in `internal/repository/`
 3. Create service in `internal/service/`
 4. Create controller in `internal/controller/`
-5. Register routes in `cmd/server/main.go`
+5. Register the POST route in `internal/controller/controller.go`
 
 ## License
 
