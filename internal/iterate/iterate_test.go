@@ -57,7 +57,7 @@ func command(t *testing.T, program string, args ...string) {
 
 func TestTwoIterations(t *testing.T) {
 	project(t)
-	apply(t)(Action("orders/show", "GET", "/orders/{id}"))
+	apply(t)(Action("orders/show", "POST", "/orders/{id}"))
 	if issues := Check("").Issues; len(issues) != 2 {
 		t.Fatalf("expected unwired and unfinished: %v", issues)
 	}
@@ -100,7 +100,7 @@ func Router() http.Handler {return response.Routes(api.New(&orders.Handler{State
 			t.Errorf("overwritten: %s", f)
 		}
 	}
-	if p, err := Action("orders/show", "GET", "/orders/{id}"); err != nil || len(p) != 0 {
+	if p, err := Action("orders/show", "POST", "/orders/{id}"); err != nil || len(p) != 0 {
 		t.Fatal(p, err)
 	}
 	write(t, "app_test.go", `package shop
@@ -108,9 +108,10 @@ import ("net/http/httptest";"testing";"encoding/json";"example.org/shop/internal
 func TestHTTP(t *testing.T) {
  router:=Router()
  for _,tc:=range []struct{method,path string;code int;body string}{
-  {"GET","/orders/42",200,"paid"},
+  {"POST","/orders/42",200,"paid"},
   {"POST","/orders/42/cancel",200,""},
-  {"GET","/orders/42",200,"cancelled"},
+  {"POST","/orders/42",200,"cancelled"},
+  {"GET","/orders/42",405,""},
   {"GET","/orders/42/cancel",405,""},
  }{
   w:=httptest.NewRecorder()
@@ -122,6 +123,10 @@ func TestHTTP(t *testing.T) {
    if body.Code!=10008{t.Fatal(body)}
   }else if body.Code!=0 || (tc.body!="" && body.Data!=tc.body){t.Fatal(body)}
  }
+ // 健康探查由脚手架的路由表自带，响应体是固定 JSON。
+ w:=httptest.NewRecorder()
+ router.ServeHTTP(w,httptest.NewRequest("GET","/health",nil))
+ if w.Code!=200 || w.Body.String()!="{\"status\":\"ok\"}"{t.Fatalf("health: %d %s",w.Code,w.Body)}
 }
 `)
 	command(t, "go", "test", "-count=1", "./...")
@@ -148,7 +153,7 @@ func TestHTTP(t *testing.T) {
 
 func TestConflictAndRollback(t *testing.T) {
 	project(t)
-	p, err := Action("orders/show", "GET", "/orders/{id}")
+	p, err := Action("orders/show", "POST", "/orders/{id}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,10 +173,11 @@ func TestConflictAndRollback(t *testing.T) {
 	if err = os.Remove(p[2].Path); err != nil {
 		t.Fatal(err)
 	}
-	apply(t)(Action("orders/show", "GET", "/orders/{id}"))
+	apply(t)(Action("orders/show", "POST", "/orders/{id}"))
 	for _, tc := range [][3]string{
-		{"orders/get", "GET", "/orders/{number}"}, {"orders/show", "POST", "/other"},
-		{"../outside", "GET", "/test"}, {"orders/bad", "GET", "/{"}, {"orders/show", "bad", "/"},
+		{"orders/get", "POST", "/orders/{number}"}, {"orders/show", "POST", "/other"},
+		{"../outside", "POST", "/test"}, {"orders/bad", "POST", "/{"}, {"orders/show", "bad", "/"},
+		{"orders/list", "GET", "/orders"}, {"orders/show", "GET", "/orders/{id}"},
 	} {
 		if _, e := Action(tc[0], tc[1], tc[2]); e == nil {
 			t.Fatal(tc)
@@ -189,7 +195,7 @@ func TestConflictAndRollback(t *testing.T) {
 func TestProjectStubsAndSymlink(t *testing.T) {
 	project(t)
 	write(t, ".go-start/stubs/handler.go.tmpl", "package {{.Group}}\ntype Handler struct{ DB string }")
-	apply(t)(Action("inventory/get", "GET", "/inventory"))
+	apply(t)(Action("inventory/get", "POST", "/inventory"))
 	if !strings.Contains(content(t, "internal/httpapi/inventory/handler.go"), "DB string") {
 		t.Fatal("stub not applied")
 	}
@@ -260,7 +266,7 @@ func TestSourceValidation(t *testing.T) {
 
 func TestBaselineDetectsRouteRemovalAfterSync(t *testing.T) {
 	project(t)
-	apply(t)(Action("orders/show", "GET", "/orders/{id}"))
+	apply(t)(Action("orders/show", "POST", "/orders/{id}"))
 	command(t, "git", "init", "-q")
 	command(t, "git", "add", ".")
 	command(t, "git", "-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false", "commit", "-qm", "v1")
@@ -270,7 +276,30 @@ func TestBaselineDetectsRouteRemovalAfterSync(t *testing.T) {
 	path := "internal/httpapi/orders/show_endpoint.go"
 	write(t, path, strings.Replace(content(t, path), "/orders/", "/v2/orders/", 1))
 	apply(t)(Sync())
-	if issues := Check("HEAD").Issues; !strings.Contains(strings.Join(issues, " "), "GET /orders/{id}") {
+	if issues := Check("HEAD").Issues; !strings.Contains(strings.Join(issues, " "), "POST /orders/{id}") {
+		t.Fatal(issues)
+	}
+}
+
+func TestBusinessRoutesArePostOnly(t *testing.T) {
+	project(t)
+	for _, method := range []string{"GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", ""} {
+		if _, err := Action("orders/show", method, "/orders/{id}"); err == nil || !strings.Contains(err.Error(), "只允许 POST") {
+			t.Fatalf("%q: %v", method, err)
+		}
+	}
+	if _, err := os.Stat("internal"); !os.IsNotExist(err) {
+		t.Fatal("rejected route wrote files")
+	}
+	apply(t)(Action("orders/show", "POST", "/orders/{id}"))
+	// 手改路由注释为 GET 后，route list 与 check 都要报告。
+	path := "internal/httpapi/orders/show_endpoint.go"
+	write(t, path, strings.Replace(content(t, path), "// go-start:route POST", "// go-start:route GET", 1))
+	routes, err := Routes()
+	if err == nil || !strings.Contains(err.Error(), "只允许 POST") {
+		t.Fatal(routes, err)
+	}
+	if issues := Check("").Issues; len(issues) == 0 || !strings.Contains(issues[0], "只允许 POST") {
 		t.Fatal(issues)
 	}
 }
@@ -295,7 +324,7 @@ func TestRecipe(t *testing.T) {
 func TestVersionAndLock(t *testing.T) {
 	project(t)
 	write(t, "go.mod", "module example.com/shop\n\ngo 1.21\n")
-	if _, e := Action("orders/show", "GET", "/orders/{id}"); e == nil {
+	if _, e := Action("orders/show", "POST", "/orders/{id}"); e == nil {
 		t.Fatal("requires Go 1.22 ServeMux")
 	}
 	write(t, ".go-start.lock", "")
@@ -343,10 +372,9 @@ func TestBusiness(t *testing.T){
 	}
 }
 
-func TestGoCommonRegistrationAndHead(t *testing.T) {
+func TestGoCommonRegistration(t *testing.T) {
 	project(t)
-	apply(t)(Action("orders/probe", "HEAD", "/probe"))
-	apply(t)(Action("orders/show", "GET", "/orders/{id}"))
+	apply(t)(Action("orders/show", "POST", "/orders/{id}"))
 	command(t, "go", "test", "./...")
 	write(t, "go.mod", "module example.org/shop\n\ngo 1.24.0\nrequire github.com/Martindeeepdark/go-common v0.1.0\n")
 	apply(t)(MakeError("order/not_found", 1001001, "缺失"))

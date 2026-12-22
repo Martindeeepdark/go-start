@@ -12,8 +12,8 @@ export PATH="$PWD/bin:$PATH"
 在服务的 go.mod 所在目录执行，无需先运行 new。
 
 ```bash
-go-start make action orders/show --method GET --path '/v1/orders/{id}'
-go-start make action orders/cancel --method POST --path '/v1/orders/{id}/cancel'
+go-start make action orders/show --path '/v1/orders/{id}'
+go-start make action orders/cancel --path '/v1/orders/{id}/cancel'
 go-start route list
 go-start make migration add_cancelled_at --source orders_mysql
 go-start check
@@ -31,7 +31,7 @@ go-start check
 | 复用项目自己的开发约定 | make recipe | 按项目 YAML 模板创建一组新 Go 文件 |
 | 从数据库导出整套 CRUD | gen db | 仅允许空目录或新目录，默认 ./generated |
 
-业务失败按 HTTP 200 和独立业务码返回。鉴权、限流和系统错误保留相应 HTTP 状态。详见[响应格式与接入步骤](docs/responses.md)。
+业务路由只允许 POST，`make action` 的 `--method` 缺省为 POST，传其他值在写入前报错；健康探查 `GET /health` 由生成的路由表自带，供容器探针调用。业务失败按 HTTP 200 和独立业务码返回。鉴权、限流和系统错误保留相应 HTTP 状态。详见[响应格式与接入步骤](docs/responses.md)。
 
 上述写入型 make 命令与 route sync 均支持 `--dry-run --json`。旧的 create 只允许新目录。现有服务不要反复执行全量 CRUD 生成，先在独立目录导出并审查差异。
 

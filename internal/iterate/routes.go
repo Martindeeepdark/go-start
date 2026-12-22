@@ -40,8 +40,24 @@ type Route struct {
 
 func (r Route) pattern() string { return r.Method + " " + r.Path }
 
-// Let ServeMux itself decide whether two patterns overlap ambiguously,
-// including differently named wildcards and GET's implicit HEAD match.
+// healthPattern 是脚手架自带的健康探查路由，随路由表一起生成，供容器探针调用。
+// 它属于框架能力，不受「业务路由只允许 POST」的约束。
+const healthPattern = "GET /health"
+
+// healthRegistration 是写进路由表的健康探查注册语句。
+const healthRegistration = `mux.HandleFunc("GET /health", health)` + "\n"
+
+// healthHandler 是写进路由表的健康探查处理函数。
+const healthHandler = `
+// health 是脚手架自带的健康探查接口，供容器探针调用。
+func health(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte("{\"status\":\"ok\"}"))
+}
+`
+
+// 业务路由只允许 POST。两条路由是否重叠、通配符改名后是否等价，
+// 仍交给 ServeMux 自己判定。
 func validate(routes []Route) (err error) {
 	mux := http.NewServeMux()
 	var file string
@@ -50,22 +66,18 @@ func validate(routes []Route) (err error) {
 			err = fmt.Errorf("%s 路由冲突或格式错误: %v", file, v)
 		}
 	}()
+	mux.HandleFunc(healthPattern, func(http.ResponseWriter, *http.Request) {})
 	for _, r := range routes {
 		file = r.File
-		if !strings.HasPrefix(r.Path, "/") || strings.ContainsAny(r.Path, " \t\r\n?#") || !validMethod(r.Method) {
+		if !strings.HasPrefix(r.Path, "/") || strings.ContainsAny(r.Path, " \t\r\n?#") {
 			return fmt.Errorf("%s: 无效路由 %q", file, r.pattern())
+		}
+		if r.Method != http.MethodPost {
+			return fmt.Errorf("%s: 业务路由只允许 POST，收到 %q", file, r.pattern())
 		}
 		mux.HandleFunc(r.pattern(), func(http.ResponseWriter, *http.Request) {})
 	}
 	return nil
-}
-
-func validMethod(m string) bool {
-	switch m {
-	case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS":
-		return true
-	}
-	return false
 }
 
 func scanFile(path, group string, b []byte) ([]Route, error) {
@@ -85,7 +97,7 @@ func scanFile(path, group string, b []byte) ([]Route, error) {
 			}
 			parts := strings.Fields(comment.Text)
 			if len(parts) != 4 || parts[1] != "go-start:route" || fn.Recv == nil || !fn.Name.IsExported() || f.Name.Name != group || !nameRE.MatchString(group) {
-				return nil, fmt.Errorf("%s: 路由须标注在 %s 包的公开 Handler 方法上，格式为 %s GET /path", path, group, directive)
+				return nil, fmt.Errorf("%s: 路由须标注在 %s 包的公开 Handler 方法上，格式为 %s POST /path", path, group, directive)
 			}
 			ptr, ok := fn.Recv.List[0].Type.(*ast.StarExpr)
 			if !ok || fmt.Sprint(ptr.X) != "Handler" || fn.Type.Params.NumFields() != 2 || fn.Type.Results.NumFields() != 0 {
@@ -187,10 +199,12 @@ func registry(routes []Route) ([]byte, error) {
 		params = append(params, "h"+exported(r.Group)+" *"+alias+".Handler")
 	}
 	fmt.Fprintf(&b, ")\n\nfunc New(%s) *http.ServeMux {\nmux:=http.NewServeMux()\n", strings.Join(params, ", "))
+	b.WriteString(healthRegistration)
 	for _, r := range routes {
 		fmt.Fprintf(&b, "mux.HandleFunc(%q, h%s.%s)\n", r.pattern(), exported(r.Group), r.Action)
 	}
 	fmt.Fprintln(&b, "return mux\n}")
+	b.WriteString(healthHandler)
 	return format.Source(b.Bytes())
 }
 

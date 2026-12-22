@@ -44,10 +44,10 @@ func newMakeCmd() *cobra.Command {
 	action := changeCmd("action <领域/动作>", "新增 HTTP 方法、测试并同步路由表", 1, func(args []string) (iterate.Plan, error) {
 		return iterate.Action(args[0], method, path)
 	})
-	action.Example = "  go-start make action orders/show --method GET --path '/orders/{id}'"
-	action.Flags().StringVar(&method, "method", "", "HTTP 方法")
+	action.Example = "  go-start make action orders/show --path '/orders/{id}'"
+	// 业务路由只允许 POST：method 缺省即 POST，传其他值在写入前报错。
+	action.Flags().StringVar(&method, "method", "POST", "HTTP 方法，业务路由只允许 POST")
 	action.Flags().StringVar(&path, "path", "", "Go 1.22+ ServeMux 路径")
-	_ = action.MarkFlagRequired("method")
 	_ = action.MarkFlagRequired("path")
 	migration := changeCmd("migration <名称>", "按数据源新建 up/down SQL 文件", 1, func(args []string) (iterate.Plan, error) {
 		return iterate.MakeMigration(source, args[0])

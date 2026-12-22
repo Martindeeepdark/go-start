@@ -41,7 +41,8 @@ func history(base string, routes []Route) []string {
 	if err != nil {
 		return append(issues, err.Error())
 	}
-	active := map[string]bool{}
+	// 健康探查路由由脚手架维护，始终视为在用。
+	active := map[string]bool{healthPattern: true}
 	for _, r := range routes {
 		active[r.pattern()] = true
 	}

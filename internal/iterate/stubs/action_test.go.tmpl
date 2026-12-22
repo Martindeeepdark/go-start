@@ -1,12 +1,12 @@
 package {{.Group}}
 
 import (
- {{if ne .Method "HEAD"}}"encoding/json"{{end}}
+ "encoding/json"
  "net/http"
  "net/http/httptest"
  "testing"
 
- {{if ne .Method "HEAD"}}"{{.Module}}/internal/httpapi/response"{{end}}
+ "{{.Module}}/internal/httpapi/response"
 )
 
 func Test{{.Action}}(t *testing.T) {
@@ -17,12 +17,8 @@ func Test{{.Action}}(t *testing.T) {
  if w.Code != http.StatusNotImplemented {
   t.Fatalf("replace this check with the expected business response, got %d", w.Code)
  }
- {{if ne .Method "HEAD"}}
  var body response.Response
  if err:=json.Unmarshal(w.Body.Bytes(),&body);err!=nil || body.Code!=response.CodeNotImplemented || body.TraceID=="" {
   t.Fatalf("unexpected response: %s",w.Body)
  }
- {{else}}
- if w.Body.Len()!=0 || w.Header().Get("X-Trace-ID")=="" {t.Fatal("invalid HEAD response")}
- {{end}}
 }

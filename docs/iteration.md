@@ -7,14 +7,16 @@
 ## 第一个需求：按 ID 查询订单
 
 ```bash
-go-start make action orders/show --method GET --path '/v1/orders/{id}' --dry-run --json
-go-start make action orders/show --method GET --path '/v1/orders/{id}'
+go-start make action orders/show --path '/v1/orders/{id}' --dry-run --json
+go-start make action orders/show --path '/v1/orders/{id}'
 go-start make error order/not_found --code 1001001 --message "订单不存在"
 go-start route list
 go-start check
 ```
 
 此时 check 应当失败。新接口只会响应 501，入口也还没有调用生成的构造函数。第一次需要开发者决定授权边界和挂载位置。
+
+业务路由只允许 POST，参数从 JSON 请求体或路径变量读取。`--method` 缺省为 POST，传其他值在写入前报错。健康探查 `GET /health` 由生成的路由表自带，响应 `{"status":"ok"}`，供容器探针调用，不属于业务路由，也不会出现在 route list 中。方法上方的路由注释写成 GET、PUT 等其他方法时，route list 和 check 会报告「业务路由只允许 POST」，改成 POST 后执行 go-start route sync。
 
 | 文件 | 首次生成后的维护方式 |
 | --- | --- |
@@ -26,7 +28,7 @@ go-start check
 例如，给 Handler 注入一个查询函数，方便替换查询实现。在 handler.go 中定义 `type Handler struct { Lookup func(string) (string, bool) }`，在 show_endpoint.go 中导入当前模块的 internal/errcode、internal/httpapi/response 和 net/http，使用以下方法。
 
 ```go
-// go-start:route GET /v1/orders/{id}
+// go-start:route POST /v1/orders/{id}
 func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
     state, ok := h.Lookup(r.PathValue("id"))
     if !ok {
@@ -55,7 +57,7 @@ Kratos 的原生 HTTP 挂载不会自动生成 Proto、gRPC、OpenAPI 或套用�
 
 ```bash
 go-start make error order/already_shipped --code 1001002 --message "订单已发货，无法取消"
-go-start make action orders/cancel --method POST --path '/v1/orders/{id}/cancel'
+go-start make action orders/cancel --path '/v1/orders/{id}/cancel'
 go-start route list --json
 ```
 
