@@ -1,6 +1,6 @@
 # go-start
 
-在 Go 模块中新增接口、同步路由、维护 SQL 迁移，也可以从 Git 或本地模板新建项目。可运行 `go install github.com/Martindeeepdark/go-start/cmd/go-start@v1.4.0` 安装，也可从源码构建。
+在 Go 模块中新增接口、同步路由、维护 SQL 迁移，也可以从 Git 或本地模板新建项目。可运行 `go install github.com/Martindeeepdark/go-start/cmd/go-start@v1.5.0` 安装，也可从源码构建。
 
 ```bash
 go build -o bin/go-start ./cmd/go-start
