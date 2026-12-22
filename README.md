@@ -82,8 +82,8 @@ cp config.yaml.example config.yaml
 go mod tidy
 go run cmd/server/main.go
 
-# 测试 API
-curl http://localhost:8080/api/v1/users
+# 测试 API（业务接口全部为 POST，参数放在 JSON 请求体里）
+curl -X POST http://localhost:8080/api/v1/users/list -H 'Content-Type: application/json' -d '{}'
 ```
 
 ### 详细教程
@@ -105,7 +105,7 @@ internal/
 │   └── model/
 ├── repository/       # 数据访问层（CRUD + 索引查询）
 ├── service/          # 业务逻辑层（内置缓存）
-├── controller/       # HTTP 处理层（RESTful API）
+├── controller/       # HTTP 处理层（接口全部为 POST）
 └── routes/           # 路由自动注册
 ```
 

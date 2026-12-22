@@ -126,7 +126,7 @@ CREATE TABLE comments (
 
 #### 4. Controller 层
 - ✅ `internal/controller/users.go` - UsersController
-  - RESTful API endpoints
+  - POST 接口
   - 请求验证
   - 响应格式化
 - ✅ `internal/controller/articles.go` - ArticlesController

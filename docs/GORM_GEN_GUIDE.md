@@ -136,7 +136,7 @@ tree internal/dal
 后续将实现：
 - Repository 层封装（基于 GORM Gen API）
 - Service 层生成（包含业务逻辑 + 缓存）
-- Controller 层生成（RESTful API 处理器）
+- Controller 层生成（接口全部为 POST 的处理器）
 - Routes 自动注册
 
 这样你就可以完全专注于业务逻辑，无需手写重复的 CRUD 代码。

@@ -52,7 +52,7 @@ CREATE TABLE users (
   ✓ Model (数据模型)
   ✓ Repository (数据访问层 + CRUD + 高级查询)
   ✓ Service (业务逻辑层 + 缓存)
-  ✓ Controller (HTTP 处理器 + RESTful API)
+  ✓ Controller (HTTP 处理器，接口全部为 POST)
   ✓ Routes (路由注册)
   ✓ pkg/cache (Redis 缓存封装)
   ✓ pkg/httpx/response (统一响应格式)
@@ -84,7 +84,7 @@ myproject/
 │   │   └── users.go
 │   ├── service/                 # 业务逻辑层（带缓存）
 │   │   └── users.go
-│   ├── controller/              # RESTful API
+│   ├── controller/              # HTTP 处理层（接口全部为 POST）
 │   │   └── users.go
 │   └── routes/                  # 路由注册
 │       └── auto_routes.go
@@ -122,30 +122,38 @@ go run cmd/server/main.go
 
 ## 第六步：测试 API
 
+业务接口全部使用 POST，参数放在 JSON 请求体里；`GET /health` 是健康探查。
+
 ```bash
 # 创建用户
-curl -X POST http://localhost:8080/api/v1/users \
+curl -X POST http://localhost:8080/api/v1/users/create \
   -H "Content-Type: application/json" \
   -d '{"username":"alice","email":"alice@example.com","age":25}'
 
 # 获取列表
-curl http://localhost:8080/api/v1/users
+curl -X POST http://localhost:8080/api/v1/users/list \
+  -H "Content-Type: application/json" \
+  -d '{"page":1,"page_size":20}'
 
 # 获取详情
-curl http://localhost:8080/api/v1/users/1
+curl -X POST http://localhost:8080/api/v1/users/detail \
+  -H "Content-Type: application/json" \
+  -d '{"id":1}'
 
 # 更新
-curl -X PUT http://localhost:8080/api/v1/users/1 \
+curl -X POST http://localhost:8080/api/v1/users/update \
   -H "Content-Type: application/json" \
-  -d '{"username":"alice_updated","age":26}'
+  -d '{"id":1,"username":"alice_updated","age":26}'
 
 # 删除
-curl -X DELETE http://localhost:8080/api/v1/users/1
+curl -X POST http://localhost:8080/api/v1/users/delete \
+  -H "Content-Type: application/json" \
+  -d '{"id":1}'
 ```
 
 ## 完成！🎉
 
-你现在有了一个完整的 RESTful API，包括：
+你现在有了一套完整的 POST 接口，包括：
 
 - ✅ 类型安全的数据库操作（GORM Gen）
 - ✅ 数据访问层（Repository）
