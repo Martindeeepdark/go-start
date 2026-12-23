@@ -38,11 +38,14 @@ go-start check
 ### 从已有模板创建项目
 
 从源码构建 CLI 需要 Go 1.24+。Git 模板还需要本机的 Git 命令。
-`create` 沿用内置 MVC 模板，`new` 使用指定的完整 Go 模块。
+`new` 默认从 [go-template](https://github.com/Martindeeepdark/go-template) 拉取完整的 DDD 项目，包含 Dockerfile、镜像发布、部署回写和 Webhook 配置。`create` 保留离线生成 Gin MVC 的用法，生成的 CI 调用固定版本的公共工作流。
 
 ```bash
-go-start new order-api --repo https://github.com/Martindeeepdark/kratos_template.git \
-  --branch main --module example.org/order-api
+go-start new order-api --module example.org/order-api
+go-start new catalog-api --template kratos
+# 也可以指定任意 Git 模板
+go-start new another-api --repo https://github.com/Martindeeepdark/kratos_template.git \
+  --branch main --module example.org/another-api
 go-start inspect order-api --json
 ```
 

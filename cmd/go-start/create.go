@@ -127,6 +127,8 @@ func generateMVCProject(projectDir, projectName, mod string) error {
 		"Makefile":                          "mvc/Makefile.tpl",
 		"cmd/openapi/main.go":               "mvc/cmd/openapi/main.go.tpl",
 		".github/workflows/build.yml":       "mvc/ci/build.yml.tpl",
+		"Dockerfile":                        "mvc/Dockerfile.tpl",
+		".dockerignore":                     "mvc/dockerignore.tpl",
 		".gitignore":                        "mvc/gitignore.tpl",
 	}
 
