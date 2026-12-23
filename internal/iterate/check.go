@@ -23,12 +23,13 @@ func Check(base string) Report {
 	report.Routes = routes
 	issue(err)
 	if err == nil {
+		l, _ := detectLayout()
 		plan, e := syncRoutes(routes)
 		issue(e)
 		if len(plan) > 0 {
-			issue(fmt.Errorf("%s 与源码不一致，请运行 go-start route sync", indexPath))
+			issue(fmt.Errorf("路由表与源码不一致，请运行 go-start route sync"))
 		}
-		if len(routes) > 0 {
+		if len(routes) > 0 && l == nil {
 			issue(checkMount())
 		}
 		for _, r := range routes {
@@ -36,11 +37,20 @@ func Check(base string) Report {
 				issue(fmt.Errorf("%s 仍为待实现的接口", r.File))
 			}
 			test := strings.TrimSuffix(r.File, ".go") + "_test.go"
-			if _, err := read(test); err != nil {
+			if l != nil {
+				if !l.managed(r) {
+					continue
+				}
+				test = l.testPath(r.File)
+			}
+			if data, err := read(test); err != nil {
 				issue(fmt.Errorf("%s 配套测试缺失: %w", r.File, err))
+			} else if l != nil && !r.Pending && strings.Contains(string(data), "TODO(go-start): replace") {
+				issue(fmt.Errorf("%s 仍在断言占位响应", test))
 			}
 		}
 	}
+	report.Issues = append(report.Issues, checkJobs()...)
 	report.Codes, err = BusinessCodes()
 	issue(err)
 	report.Migrations, err = Migrations()

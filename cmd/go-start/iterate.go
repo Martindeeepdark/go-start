@@ -31,6 +31,9 @@ func changeCmd(use, short string, arity int, build func([]string) (iterate.Plan,
 			for _, item := range plan {
 				c.Printf("%-7s %s\n", item.Action, item.Path)
 			}
+			if !dry && (c.Name() == "event" || c.Name() == "job") {
+				c.Println("运行 go mod tidy 拉取依赖，再执行 go test ./...")
+			}
 			return nil
 		}}
 	c.Flags().BoolVar(&dry, "dry-run", false, "只预览文件变更")
@@ -66,7 +69,9 @@ func newMakeCmd() *cobra.Command {
 	business.Flags().StringVar(&msg, "message", "", "可向调用方展示的消息")
 	_ = business.MarkFlagRequired("code")
 	_ = business.MarkFlagRequired("message")
-	c.AddCommand(action, migration, recipe, response, business)
+	job := changeCmd("job <领域/动作>", "生成 go-common 队列任务、注册表与 Redis Worker", 1, func(args []string) (iterate.Plan, error) { return iterate.MakeJob(args[0]) })
+	event := changeCmd("event <领域/事件>", "生成 go-common 进程内事件、订阅入口和测试", 1, func(args []string) (iterate.Plan, error) { return iterate.MakeEvent(args[0]) })
+	c.AddCommand(action, migration, recipe, response, business, job, event)
 	return c
 }
 

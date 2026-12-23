@@ -116,6 +116,11 @@ func Routes() ([]Route, error) {
 	if _, err := modulePath(); err != nil {
 		return nil, err
 	}
+	if layout, err := detectLayout(); err != nil {
+		return nil, err
+	} else if layout != nil {
+		return layout.routes()
+	}
 	routes := []Route{}
 	err := filepath.WalkDir(apiDir, func(path string, d fs.DirEntry, err error) error {
 		if path == apiDir && errors.Is(err, os.ErrNotExist) {
@@ -230,6 +235,11 @@ func Sync() (Plan, error) {
 }
 
 func syncRoutes(routes []Route) (Plan, error) {
+	if l, err := detectLayout(); err != nil {
+		return nil, err
+	} else if l != nil {
+		return l.sync(Plan{}, routes)
+	}
 	if len(routes) == 0 {
 		if _, e := read(indexPath); errors.Is(e, fs.ErrNotExist) {
 			return Plan{}, nil
