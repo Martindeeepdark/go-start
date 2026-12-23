@@ -30,7 +30,10 @@ jobs:
         cache: true
 
     - name: Download dependencies
-      run: go mod download
+      run: |
+        go mod tidy
+        git diff --no-color -- go.mod go.sum
+        go mod download
 
     - name: Verify dependencies
       run: go mod verify
@@ -75,6 +78,7 @@ jobs:
           DDD_SHA: 66a2313a2fad5b9e5bba552bf4836672da954735
           MVC_SHA: fd070c5b2d685e9f480a4932650c72031fffc8a0
         run: |
+          go mod tidy
           go build -o "$RUNNER_TEMP/go-start" ./cmd/go-start
           cd "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP:$PATH"
@@ -154,6 +158,7 @@ jobs:
         GOARCH: ${{ matrix.goarch }}
         CGO_ENABLED: 0
       run: |
+        go mod tidy
         OUTPUT_NAME="go-start-${{ matrix.goos }}-${{ matrix.goarch }}"
         if [ "${{ matrix.goos }}" = "windows" ]; then
           OUTPUT_NAME="${OUTPUT_NAME}.exe"
