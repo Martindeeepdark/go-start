@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -66,7 +67,7 @@ func TestTemplateCatalog(t *testing.T) {
 func TestNewRejectsAmbiguousOrUnsafeInput(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, args := range [][]string{
-		{"demo"}, {"demo", "--repo", "foo", "--local", "."},
+		{"demo", "--template="}, {"demo", "--local="}, {"demo", "--repo="}, {"demo", "--repo", "foo", "--local", "."},
 		{"demo", "--repo", "foo", "--branch", "main", "--ref", "tag"},
 		{"../escape", "--local", "."},
 		{"demo", "--repo", "https://user:private@example.org/layout"},
@@ -81,5 +82,51 @@ func TestNewRejectsAmbiguousOrUnsafeInput(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), "private") {
 			t.Fatal("invalid arguments accepted or credentials exposed")
 		}
+	}
+}
+
+func TestDefaultGitTemplate(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "AppData", "LocalAppData"} {
+		t.Setenv(key, root)
+	}
+	const remote = "https://github.com/Martindeeepdark/go-template.git"
+	repo := filepath.Join(root, "template")
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "url."+filepath.ToSlash(repo)+".insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", remote)
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	if err := os.MkdirAll(filepath.Join(repo, ".github", "workflows"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	const workflow = ".github/workflows/build.yml"
+	for file, body := range map[string]string{"go.mod": "module go-template\n", workflow: "name: delivery\n", "Dockerfile": "FROM scratch\n"} {
+		if err := os.WriteFile(filepath.Join(repo, file), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"init", "-b", "main"}, {"add", "."}, {"-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-m", "template"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git: %v %s", err, out)
+		}
+	}
+	cmd := newProjectCmd()
+	cmd.SetArgs([]string{"orders", "--module", "example.org/orders"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{"go.mod": "module example.org/orders", workflow: "name: delivery", "Dockerfile": "FROM scratch", ".go-start.yaml": remote} {
+		data, err := os.ReadFile(filepath.Join("orders", file))
+		if err != nil || !strings.Contains(string(data), want) {
+			t.Fatalf("%s: %v %s", file, err, data)
+		}
+	}
+	other, err := lookupTemplate("", "kratos@v1")
+	if err != nil || other.Ref != "v1" || other.Repository != "https://github.com/Martindeeepdark/kratos_template.git" {
+		t.Fatal(other, err)
+	}
+	if _, err := lookupTemplate("missing.yaml", "ddd"); err == nil {
+		t.Fatal("explicit catalog was ignored")
 	}
 }

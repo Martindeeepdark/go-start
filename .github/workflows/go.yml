@@ -56,6 +56,35 @@ jobs:
         flags: unittests
         name: codecov-umbrella
 
+  scaffold-smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+      - name: Generate and build both project layouts
+        env:
+          TEMPLATE_SHA: df8e2d562351823863bd90a73dba1c09c976826a
+        run: |
+          go build -o "$RUNNER_TEMP/go-start" ./cmd/go-start
+          cd "$RUNNER_TEMP"
+          ./go-start new orders --module example.org/orders --ref "$TEMPLATE_SHA"
+          test -s orders/.github/workflows/build.yml
+          test -s orders/build/Dockerfile
+          (cd orders && go test ./... && go build ./...)
+          ./go-start create mvc-demo --module example.org/mvc-demo
+          cd mvc-demo
+          grep -F "go-template/.github/workflows/build.yml@$TEMPLATE_SHA" .github/workflows/build.yml
+          go mod tidy
+          go test ./...
+          go build ./...
+          docker build -t mvc-smoke .
+
   # Job 2: 跨平台编译
   build:
     needs: test

@@ -1,0 +1,9 @@
+.git
+.github
+.env*
+**/*.key
+**/*.pem
+config*.yaml
+configs/*.yaml
+bin/
+tmp/
