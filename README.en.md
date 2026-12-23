@@ -43,10 +43,10 @@ The last command intentionally flags the new 501 stub. Implement the handler in 
 | Command | Result |
 | --- | --- |
 | `go-start new hello -t minimal` | Offline starter, standard library only |
-| `go-start new orders` | [DDD template](https://github.com/Martindeeepdark/go-template), Git and Go 1.25.4+, in-memory demo on port 8010 |
-| `go-start new gateway -t kratos` | [Kratos template](https://github.com/Martindeeepdark/kratos_template) |
+| `go-start new orders` | [DDD template](https://github.com/Martindeeepdark/go-start-layout-ddd), Git and Go 1.25.4+, in-memory demo on port 8010 |
+| `go-start new shop -t mvc` | [Gin MVC template](https://github.com/Martindeeepdark/go-start-layout-mvc), Git and Go 1.24+, in-memory demo on port 8080 |
 | `go-start new billing --local ../layout` | Copy a local Go module and rewrite imports |
-| `go-start create shop` | Gin MVC with MySQL or PostgreSQL |
+| `go-start create shop` | Legacy offline generator for Gin MVC with MySQL or PostgreSQL |
 
 Use `go-start template list --json` to inspect sources. Pin Git templates with `--ref` and inspect the resolved commit with `go-start inspect orders`. Review third-party code before running it.
 

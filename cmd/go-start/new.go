@@ -20,12 +20,12 @@ func newProjectCmd() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "new <项目名称>",
-		Short: "从 Git 或本地模板创建项目，默认使用 go-template 的 DDD 骨架",
+		Short: "从 Git 或本地模板创建项目，默认使用 DDD，支持 -t mvc 或 -t minimal",
 		Example: `  go-start new hello -t minimal
   go-start new order-api
-  go-start new order-api --repo https://github.com/Martindeeepdark/kratos_template.git --ref main
+  go-start new order-api --repo https://github.com/Martindeeepdark/go-start-layout-mvc.git --ref main
   go-start new order-api --local ../layouts/ddd --module example.org/order-api
-  go-start new order-api --template kratos --dry-run --json`,
+  go-start new order-api --template mvc --dry-run --json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
@@ -79,6 +79,9 @@ func newProjectCmd() *cobra.Command {
 			if selected == "minimal" && p.Template.Repository == "" {
 				cmd.Println("\n另开终端测试")
 				cmd.Println("  curl -H 'Content-Type: application/json' -d '{\"name\":\"Go\"}' http://127.0.0.1:8080/hello")
+			} else if p.Template.Repository == mvcRepo && p.Template.Ref == "HEAD" && p.Template.Path == "" {
+				cmd.Println("\n默认演示监听 127.0.0.1:8080，体验数据保存在内存中。")
+				cmd.Println("  curl -H 'Content-Type: application/json' -d '{\"username\":\"alex\",\"email\":\"alex@example.org\"}' http://127.0.0.1:8080/api/v1/users/create")
 			} else if p.Template.Repository == dddRepo && p.Template.Ref == "HEAD" && p.Template.Path == "" {
 				cmd.Println("\n默认演示监听 127.0.0.1:8010，体验数据保存在内存中。")
 			}
@@ -102,7 +105,8 @@ func newProjectCmd() *cobra.Command {
 	return cmd
 }
 
-const dddRepo = "https://github.com/Martindeeepdark/go-template.git"
+const mvcRepo = "https://github.com/Martindeeepdark/go-start-layout-mvc.git"
+const dddRepo = "https://github.com/Martindeeepdark/go-start-layout-ddd.git"
 
 func catalogSources(file string) (map[string]scaffold.Source, error) {
 	catalog := map[string]scaffold.Source{}
@@ -115,7 +119,7 @@ func catalogSources(file string) (map[string]scaffold.Source, error) {
 		file = filepath.Join(dir, "go-start", "templates.yaml")
 		catalog["minimal"] = scaffold.Source{Name: "minimal"}
 		catalog["ddd"] = scaffold.Source{Name: "ddd", Repository: dddRepo}
-		catalog["kratos"] = scaffold.Source{Name: "kratos", Repository: "https://github.com/Martindeeepdark/kratos_template.git"}
+		catalog["mvc"] = scaffold.Source{Name: "mvc", Repository: mvcRepo}
 	}
 	data, err := os.ReadFile(file)
 	if defaults && os.IsNotExist(err) {

@@ -103,4 +103,4 @@ Run `go mod tidy` and commit go.mod and go.sum before the first push.
 Build with `docker build -t {{.ProjectName}} .`, then mount config.yaml read-only at /app/config.yaml (UID 10001).
 The workflow verifies PRs without credentials. Set IMAGE_REGISTRY and ACR_USERNAME / ACR_PASSWORD to enable publishing.
 Optional CI_WEBHOOK (JSON) and FEISHU_WEBHOOK (card) are repository secrets.
-See [workflow settings](https://github.com/Martindeeepdark/go-template/tree/cc688326491393a03361f193240875796cb28a4c#ci镜像与通知) for GO_IMAGE, RUNTIME_IMAGE and GitOps settings.
+See [workflow settings](https://github.com/Martindeeepdark/go-start-layout-mvc/tree/fd070c5b2d685e9f480a4932650c72031fffc8a0#ci镜像与通知) for GO_IMAGE, RUNTIME_IMAGE and GitOps settings.

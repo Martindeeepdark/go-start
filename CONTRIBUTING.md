@@ -10,7 +10,7 @@ go vet ./...
 go test -race ./...
 ```
 
-To check the generated application, run the binary from a temporary directory outside the repository. Generate a minimal project and run its tests with GOPROXY=off. The DDD path additionally needs Git and Go 1.25.4 or newer. CI starts both HTTP servers and builds the MVC container.
+To check the generated application, run the binary from a temporary directory outside the repository. Generate a minimal project and run its tests with GOPROXY=off. The DDD path additionally needs Git and Go 1.25.4 or newer. CI starts the minimal, DDD and Gin MVC servers and builds the legacy MVC container. Update the pinned layout commits after verifying template changes.
 
 ## Pull requests
 

@@ -72,12 +72,13 @@ jobs:
           go-version: '1.25'
       - name: Build the CLI and exercise minimal, DDD and MVC
         env:
-          TEMPLATE_SHA: cc688326491393a03361f193240875796cb28a4c
+          DDD_SHA: 66a2313a2fad5b9e5bba552bf4836672da954735
+          MVC_SHA: fd070c5b2d685e9f480a4932650c72031fffc8a0
         run: |
           go build -o "$RUNNER_TEMP/go-start" ./cmd/go-start
           cd "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP:$PATH"
-          go-start template list --json | jq -e '.minimal and .ddd and .kratos'
+          go-start template list --json | jq -e '.minimal and .ddd and .mvc'
           go-start new hello -t minimal
           (
             cd hello
@@ -93,7 +94,7 @@ jobs:
             curl --retry 60 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/health | jq -e '.status=="ok"'
             curl -fsS -H 'Content-Type: application/json' -d '{"name":"Go"}' http://127.0.0.1:8080/hello | jq -e '.message=="Hello, Go!"'
           )
-          ./go-start new orders --module example.org/orders --ref "$TEMPLATE_SHA"
+          ./go-start new orders --module example.org/orders --ref "$DDD_SHA"
           test -s orders/.github/workflows/build.yml
           test -s orders/build/Dockerfile
           (cd orders && go test ./... && go build ./...)
@@ -105,9 +106,22 @@ jobs:
             curl --retry 60 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8010/health
             curl -fsS -H 'Content-Type: application/json' -d '{"username":"demo","email":"demo@example.org","phone":"13000000000","password":"test-only"}' http://127.0.0.1:8010/users | jq -e '.ID==1 and .Username=="demo"'
           )
+          ./go-start new shop -t mvc --module example.org/shop --ref "$MVC_SHA"
+          (
+            cd shop
+            test -s Dockerfile
+            test -s .github/workflows/build.yml
+            go test -mod=readonly ./...
+            go build ./...
+            setsid go-start run >mvc.log 2>&1 &
+            pid=$!
+            trap 'kill -- -"$pid" 2>/dev/null || true' EXIT
+            curl --retry 60 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/health | jq -e '.status=="ok"'
+            curl -fsS -H 'Content-Type: application/json' -d '{"username":"alex","email":"alex@example.org"}' http://127.0.0.1:8080/api/v1/users/create | jq -e '.code==0 and .data.id==1 and .data.username=="alex"'
+          )
           ./go-start create mvc-demo --module example.org/mvc-demo
           cd mvc-demo
-          grep -F "go-template/.github/workflows/build.yml@$TEMPLATE_SHA" .github/workflows/build.yml
+          grep -F "go-start-layout-mvc/.github/workflows/build.yml@$MVC_SHA" .github/workflows/build.yml
           go mod tidy
           go test ./...
           go build ./...

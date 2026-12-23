@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   service:
-    uses: Martindeeepdark/go-template/.github/workflows/build.yml@cc688326491393a03361f193240875796cb28a4c
+    uses: Martindeeepdark/go-start-layout-mvc/.github/workflows/build.yml@fd070c5b2d685e9f480a4932650c72031fffc8a0
     with:
       dockerfile: Dockerfile
       target: ${{"{{"}} inputs.target || '' {{"}}"}}

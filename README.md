@@ -47,10 +47,10 @@ go-start check
 | 需求 | 命令 | 运行条件 |
 | --- | --- | --- |
 | 最小 HTTP 服务 | `go-start new hello -t minimal` | 安装 CLI 后可离线生成，仅标准库 |
-| DDD 分层服务 | `go-start new orders` | Git、Go 1.25.4+，默认内存模式，MySQL 可选 |
-| Kratos 微服务 | `go-start new gateway -t kratos` | Git，运行条件见[模板仓](https://github.com/Martindeeepdark/kratos_template) |
+| DDD 分层服务 | `go-start new orders` | Git、Go 1.25.4+，内存演示，MySQL 可选。[模板仓](https://github.com/Martindeeepdark/go-start-layout-ddd) |
+| Gin MVC 服务 | `go-start new shop -t mvc` | Git、Go 1.24+，内存演示，可接 MySQL 或 PostgreSQL。[模板仓](https://github.com/Martindeeepdark/go-start-layout-mvc) |
 | 团队模板 | `go-start new billing --local ../layout` | 本地 Go 模块，也可用 `--repo` 指定 Git 地址 |
-| Gin MVC | `go-start create shop` | 运行时配置 MySQL 或 PostgreSQL |
+| 旧版 MVC 离线生成 | `go-start create shop` | 运行时配置 MySQL 或 PostgreSQL |
 
 `go-start template list` 可查看可用模板。Git 模板会记录实际提交，可用 `--ref` 固定版本。只运行可信模板生成的代码。
 
