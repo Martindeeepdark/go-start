@@ -1,5 +1,9 @@
 # 在已有 Go 服务中迭代
 
+使用 `go-start new shop -t mvc` 或 `go-start new orders` 创建的项目，请先看[原生路由、任务和事件](native.md)。这两个模板会在现有服务入口注册新接口，当前支持静态业务路径。
+
+以下接口示例使用标准库 ServeMux，适用于 minimal 和手动接入 `internal/httpapi` 的服务。
+
 在服务的 go.mod 所在目录运行命令。已有项目无需重新初始化，也不要求有 .go-start.yaml。构建工具需要 Go 1.24+。HTTP 功能依赖服务自身的 go.mod 声明 Go 1.22+ 并启用新版 ServeMux 语义。项目不会引入 go-start、Wire 或 Fx 运行时依赖。
 
 响应约定和已有项目接入步骤见[业务错误与 HTTP 响应](responses.md)。

@@ -60,6 +60,11 @@ func Action(name, method, path string) (Plan, error) {
 	if !nameRE.MatchString(group) || token.IsKeyword(group) || group == "response" || !nameRE.MatchString(slug) || slug == "handler" || strings.HasSuffix(slug, "_test") {
 		return nil, fmt.Errorf("接口名应为 orders/show 或 orders/cancel_order，使用小写蛇形命名")
 	}
+	if layout, err := detectLayout(); err != nil {
+		return nil, err
+	} else if layout != nil {
+		return layout.action(group, slug, strings.ToUpper(method), path)
+	}
 	prefix := apiDir + "/" + group + "/"
 	// Suffix avoids GOOS/GOARCH file names like linux.go.
 	file := prefix + slug + "_endpoint.go"

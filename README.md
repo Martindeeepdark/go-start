@@ -54,6 +54,32 @@ go-start check
 
 `go-start template list` 可查看可用模板。Git 模板会记录实际提交，可用 `--ref` 固定版本。只运行可信模板生成的代码。
 
+## 在 MVC 或 DDD 服务里继续开发
+
+从空目录创建一个 Gin 项目，再给已有用户模块加一个接口。
+
+```sh
+go-start new shop -t mvc --module example.org/shop
+cd shop
+go-start route list
+go-start make action users/disable --path /api/v1/users/disable
+go test ./...
+go-start openapi
+go-start check
+```
+
+路由从 5 条增加到 6 条。测试会通过项目入口请求新接口，确认它已注册并返回 501。最后的检查会报告未完成的业务逻辑。参考[禁用用户的实现](testdata/mvc/users_disable_action.go)和[回归测试](testdata/mvc/users_disable_action_test.go)完成这两个文件，再导出文档并检查。
+
+```sh
+go-start make resource coupons --dry-run
+go-start make job users/notify
+go-start make event users/disabled
+go mod tidy
+go test ./...
+```
+
+`resource` 生成五个接口和测试。Job 和事件分别接入 [go-common](https://github.com/Martindeeepdark/go-common) 的队列和进程内事件总线。[查看如何注入依赖、投递任务和启动 Worker](docs/native.md)。
+
 ## 已有 Go 服务
 
 无需重新创建项目。在 go.mod 所在目录预览改动。
@@ -71,7 +97,7 @@ go-start make action orders/cancel --path /orders/cancel --dry-run --json
 | 数据库 | [从测试库生成 CRUD](docs/database-quickstart.md) |
 | 容器部署 | [可选的 GitOps 清单生成与检查](docs/deploy.md) |
 
-CLI 管理的业务路由使用 POST，健康检查使用 GET /health。新增领域时需要在入口显式传入 Handler。现有服务的自定义路由不由 CLI 接管。
+CLI 管理的业务路由使用 POST，健康检查使用 GET /health。使用标准库增量模板时，新增领域需要在入口显式传入 Handler。现有服务的自定义路由不由 CLI 接管。
 
 ## 参与项目
 

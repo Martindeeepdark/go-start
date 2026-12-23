@@ -76,12 +76,15 @@ func signed(body []byte) []byte {
 	return append([]byte(fmt.Sprintf("%s// sha256:%x\n", generated, sha256.Sum256(body))), body...)
 }
 
-// Only the routing index is replaceable. Publish it last, by rename.
+// Only replace a signed registry. Publish it last, by rename.
 func (p *Plan) index(body []byte) error {
+	return p.generatedFile(indexPath, body)
+}
+func (p *Plan) generatedFile(path string, body []byte) error {
 	next := signed(body)
-	prev, err := read(indexPath)
+	prev, err := read(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return p.create(indexPath, next)
+		return p.create(path, next)
 	}
 	if err != nil {
 		return err
@@ -92,9 +95,9 @@ func (p *Plan) index(body []byte) error {
 	_, rest, _ := bytes.Cut(prev, []byte("\n"))
 	_, oldBody, ok := bytes.Cut(rest, []byte("\n"))
 	if !ok || !bytes.Equal(prev, signed(oldBody)) {
-		return fmt.Errorf("%s 已手改或不归 go-start 管理，拒绝覆盖", indexPath)
+		return fmt.Errorf("%s 已手改或不归 go-start 管理，拒绝覆盖", path)
 	}
-	*p = append(*p, Change{Path: indexPath, Action: "update", before: prev, content: next})
+	*p = append(*p, Change{Path: path, Action: "update", before: prev, content: next})
 	return nil
 }
 
@@ -118,6 +121,12 @@ func Run(dry bool, build func() (Plan, error)) (Plan, error) {
 }
 
 func (p Plan) apply() (err error) {
+	// All creates are reversible. A single compare-and-swap must be the final change.
+	for i, c := range p {
+		if c.Action == "update" && i != len(p)-1 {
+			return fmt.Errorf("更新 %s 必须是最后一步", c.Path)
+		}
+	}
 	var created []string
 	defer func() {
 		if err != nil {
@@ -132,7 +141,7 @@ func (p Plan) apply() (err error) {
 			if e != nil || !bytes.Equal(prev, c.before) {
 				return fmt.Errorf("%s 在规划后已改变", c.Path)
 			}
-			return replaceIndex(c.content)
+			return replaceFile(c.Path, c.content)
 		}
 		if !errors.Is(e, fs.ErrNotExist) {
 			return fmt.Errorf("%s 在规划后已改变", c.Path)
@@ -153,15 +162,19 @@ func (p Plan) apply() (err error) {
 	return nil
 }
 
-func replaceIndex(b []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(indexPath), ".routes-*")
+func replaceFile(path string, b []byte) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".routes-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
 	_, err = f.Write(b)
-	if err = errors.Join(err, f.Chmod(0644), f.Close()); err != nil {
+	if err = errors.Join(err, f.Chmod(info.Mode().Perm()), f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), indexPath)
+	return os.Rename(f.Name(), path)
 }

@@ -1,11 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
+	"github.com/Martindeeepdark/go-common/httpx"
+	"github.com/Martindeeepdark/go-start/internal/iterate"
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -20,28 +25,93 @@ func newOpenAPICmd() *cobra.Command {
   go-start openapi --out docs/openapi.json --check`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			entry := filepath.Join("cmd", "openapi", "main.go")
-			if _, err := os.Stat(entry); err != nil {
-				return fmt.Errorf("未找到 %s，请先确认项目已接入 go-common/httpx 导出入口", entry)
+			if _, err := os.Stat(entry); os.IsNotExist(err) {
+				return exportRoutes(outPath, checkOnly)
+			} else if err != nil {
+				return err
 			}
-			gen := exec.CommandContext(cmd.Context(), "go", "run", "./cmd/openapi", "-out", outPath)
+			dest := outPath
+			if checkOnly {
+				dir, err := os.MkdirTemp("", "go-start-contract-*")
+				if err != nil {
+					return err
+				}
+				defer os.RemoveAll(dir)
+				dest = filepath.Join(dir, "openapi.json")
+			}
+			gen := exec.CommandContext(cmd.Context(), "go", "run", "./cmd/openapi", "-out", dest)
 			gen.Stdout = cmd.OutOrStdout()
 			gen.Stderr = cmd.ErrOrStderr()
 			if err := gen.Run(); err != nil {
 				return fmt.Errorf("导出 OpenAPI 文档失败: %w", err)
 			}
 			if checkOnly {
-				diff := exec.CommandContext(cmd.Context(), "git", "diff", "--exit-code", outPath)
-				diff.Stdout = cmd.OutOrStdout()
-				diff.Stderr = cmd.ErrOrStderr()
-				if err := diff.Run(); err != nil {
-					return fmt.Errorf("检测到 %s 存在未提交漂移，请重新生成并提交", outPath)
+				got, err := os.ReadFile(dest)
+				if err != nil {
+					return err
 				}
+				return compareContract(outPath, got)
 			}
 			return nil
 		},
 	}
 
 	cmd.Flags().StringVarP(&outPath, "out", "o", "docs/openapi.json", "OpenAPI 输出文件路径")
-	cmd.Flags().BoolVar(&checkOnly, "check", false, "导出后检查 git diff 是否存在未同步漂移")
+	cmd.Flags().BoolVar(&checkOnly, "check", false, "检查契约是否与生成结果一致")
 	return cmd
+}
+
+// Existing typed exporters take precedence. For a plain service, publish only
+// the routes and path parameters we know, without guessing request DTOs.
+func exportRoutes(path string, check bool) error {
+	routes, err := iterate.Routes()
+	if err != nil {
+		return err
+	}
+	if len(routes) == 0 {
+		return fmt.Errorf("没有可导出的路由，请提供 cmd/openapi/main.go 或注册业务接口")
+	}
+	if plan, err := iterate.Sync(); err != nil {
+		return err
+	} else if len(plan) > 0 {
+		return fmt.Errorf("路由表未同步，请运行 go-start route sync")
+	}
+	srv := httpx.New(httpx.Config{Title: "Service API", Version: "1.0.0"})
+	api := srv.API().OpenAPI()
+	routes = append(routes, iterate.Route{Method: "GET", Path: "/health", Group: "system", Action: "Health"})
+	for _, r := range routes {
+		op := &huma.Operation{Path: strings.TrimSuffix(r.Path, "{$}"), Method: r.Method, Tags: []string{r.Group}, Summary: r.Action, Responses: map[string]*huma.Response{"default": {Description: "Service response"}}}
+		if r.Pending {
+			op.Summary += " (pending)"
+		}
+		parts := strings.Split(op.Path, "/")
+		for i, p := range parts {
+			if strings.HasPrefix(p, "{") && strings.HasSuffix(p, "}") {
+				name := strings.TrimSuffix(p[1:len(p)-1], "...")
+				parts[i] = "{" + name + "}"
+				op.Parameters = append(op.Parameters, &huma.Param{Name: name, In: "path", Required: true, Schema: &huma.Schema{Type: "string"}})
+			}
+		}
+		op.Path = strings.Join(parts, "/")
+		api.AddOperation(op)
+	}
+	if check {
+		data, err := srv.OpenAPIJSON()
+		if err != nil {
+			return err
+		}
+		return compareContract(path, append(data, '\n'))
+	}
+	return srv.WriteOpenAPIFile(path)
+}
+
+func compareContract(path string, data []byte) error {
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(old, data) {
+		return fmt.Errorf("%s 与当前路由不一致，请运行 go-start openapi", path)
+	}
+	return nil
 }

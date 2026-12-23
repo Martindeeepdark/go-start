@@ -26,6 +26,9 @@ func history(base string, routes []Route) []string {
 	for _, path := range strings.Fields(string(out)) {
 		issues = append(issues, "禁止改写或删除历史迁移 "+path)
 	}
+	if l, e := detectLayout(); e == nil && l != nil {
+		return append(issues, l.history(commit, routes)...)
+	}
 	files, err := exec.Command("git", "ls-tree", "--name-only", commit, "--", indexPath).Output()
 	if err != nil {
 		return append(issues, err.Error())
@@ -65,5 +68,36 @@ func history(base string, routes []Route) []string {
 		}
 		return false
 	})
+	return issues
+}
+
+func (l layout) history(commit string, routes []Route) []string {
+	files, err := exec.Command("git", "ls-tree", "-z", "--name-only", commit, "--", l.dir+"/").Output()
+	if err != nil {
+		return []string{err.Error()}
+	}
+	active := map[string]bool{}
+	for _, r := range routes {
+		active[r.pattern()] = true
+	}
+	var issues []string
+	for _, path := range strings.Split(string(files), "\x00") {
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == l.index() {
+			continue
+		}
+		src, err := exec.Command("git", "show", commit+":./"+path).Output()
+		if err != nil {
+			return append(issues, err.Error())
+		}
+		old, err := l.declared(path, src)
+		if err != nil {
+			return append(issues, err.Error())
+		}
+		for _, r := range old {
+			if !active[r.pattern()] {
+				issues = append(issues, "基线路由已移除或改名 "+r.pattern())
+			}
+		}
+	}
 	return issues
 }
