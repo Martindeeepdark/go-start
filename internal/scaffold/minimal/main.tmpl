@@ -1,0 +1,23 @@
+package main
+
+import (
+ "flag"
+ "fmt"
+ "log"
+ "net"
+ "net/http"
+ "time"
+
+ "{{module}}/internal/httpapi"
+ "{{module}}/internal/httpapi/hello"
+)
+
+func main(){
+ port:=flag.Int("port",8080,"local HTTP port")
+ flag.Parse()
+ listener,err:=net.Listen("tcp",fmt.Sprintf("127.0.0.1:%d",*port))
+ if err!=nil{log.Fatal(err)}
+ server:=&http.Server{Handler:httpapi.New(&hello.Handler{}),ReadHeaderTimeout:5*time.Second}
+ log.Printf("http://%s · GET /health · POST /hello",listener.Addr())
+ log.Fatal(server.Serve(listener))
+}

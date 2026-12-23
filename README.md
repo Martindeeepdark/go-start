@@ -1,364 +1,80 @@
 # go-start
 
-在 Go 模块中新增接口、同步路由、维护 SQL 迁移，也可以从 Git 或本地模板新建项目。可运行 `go install github.com/Martindeeepdark/go-start/cmd/go-start@v1.5.0` 安装，也可从源码构建。
+[English](README.en.md) · [快速上手](QUICKSTART.md) · [模板](docs/templates.md) · [贡献指南](CONTRIBUTING.md)
 
-```bash
-go build -o bin/go-start ./cmd/go-start
-export PATH="$PWD/bin:$PATH"
+用 Go 快速启动一个 HTTP 服务，之后在同一个项目里新增接口、生成测试、同步路由和检查迁移。最小示例只有标准库，生成后可以脱离 CLI 独立运行。
+
+## 先跑通一个请求
+
+安装 CLI 需要 Go 1.24+。以下命令使用 main 分支，适用于尚未进入正式版本的新功能。
+
+```sh
+go install github.com/Martindeeepdark/go-start/cmd/go-start@main
+go-start new hello -t minimal
+cd hello
+go-start run
 ```
 
-## 接入部署仓
+在另一个终端执行
 
-业务仓与包含 templates/service 的部署仓放在同级目录，或设置 GO_START_DEPLOY_DIR。模板、镜像仓地址及环境规则由独立部署仓管理。
-
-```bash
-go-start deploy init --project shop --service orders --ingress --dry-run
-go-start deploy init --project shop --service orders --ingress
-go-start deploy doctor
-go-start deploy pr --dry-run
+```sh
+curl -H 'Content-Type: application/json' -d '{"name":"Go"}' http://127.0.0.1:8080/hello
 ```
 
-详见[部署接入、模板格式与远端检查](docs/deploy.md)。
+```json
+{"message":"Hello, Go!"}
+```
 
-## 已有项目
+现在试试把名字换成自己的。修改 `internal/httpapi/hello/greet_endpoint.go` 就能改变返回内容。按 Ctrl+C 停止服务，运行 `go test ./...`，再用 `go run .` 启动。
 
-在服务的 go.mod 所在目录执行，无需先运行 new。
+遇到命令找不到或端口占用，见[安装与排错](QUICKSTART.md)。
 
-```bash
-go-start make action orders/show --path '/v1/orders/{id}'
-go-start make action orders/cancel --path '/v1/orders/{id}/cancel'
+## 给项目加一个接口
+
+在刚创建的 hello 目录执行
+
+```sh
+go-start make action hello/wave --path /hello/wave --dry-run
+go-start make action hello/wave --path /hello/wave
 go-start route list
-go-start make migration add_cancelled_at --source orders_mysql
 go-start check
 ```
 
-新建接口默认返回 501。接入服务入口、实现业务、改写断言并补全迁移前，check 会报错。跨版本检查可以加 `--base origin/main`。[两轮迭代示例、Kratos 接入和 CI 检查](docs/iteration.md)
+第一次预览，第二次写入。路由表会多出 `POST /hello/wave`，已有的问候逻辑保持不变。新接口暂时返回 501，所以最后一条检查会指出未完成的文件。[按三步完成它](QUICKSTART.md#完成第二个接口)。
 
-| 需求 | 命令 | 写入范围 |
+## 选一个合适的起点
+
+| 需求 | 命令 | 运行条件 |
 | --- | --- | --- |
-| 新增 HTTP 动作 | make action | 新方法、测试和首次创建的 Handler，更新生成路由表 |
-| 新增业务码 | make error | 生成错误常量和构造函数，检查重复定义 |
-| 为已有模块补充响应包 | make response | 仅在缺失时创建标准库响应文件 |
-| 改路由或删除接口 | route sync | 仅重建路由表，手改过的生成文件会触发保护 |
-| 按数据源添加迁移 | make migration | 每个数据源独立的 up/down 文件 |
-| 复用项目自己的开发约定 | make recipe | 按项目 YAML 模板创建一组新 Go 文件 |
-| 从数据库导出整套 CRUD | gen db | 仅允许空目录或新目录，默认 ./generated |
+| 最小 HTTP 服务 | `go-start new hello -t minimal` | 安装 CLI 后可离线生成，仅标准库 |
+| DDD 分层服务 | `go-start new orders` | Git、Go 1.25.4+，默认内存模式，MySQL 可选 |
+| Kratos 微服务 | `go-start new gateway -t kratos` | Git，运行条件见[模板仓](https://github.com/Martindeeepdark/kratos_template) |
+| 团队模板 | `go-start new billing --local ../layout` | 本地 Go 模块，也可用 `--repo` 指定 Git 地址 |
+| Gin MVC | `go-start create shop` | 运行时配置 MySQL 或 PostgreSQL |
 
-业务路由只允许 POST，`make action` 的 `--method` 缺省为 POST，传其他值在写入前报错；健康探查 `GET /health` 由生成的路由表自带，供容器探针调用。业务失败按 HTTP 200 和独立业务码返回。鉴权、限流和系统错误保留相应 HTTP 状态。详见[响应格式与接入步骤](docs/responses.md)。
+`go-start template list` 可查看可用模板。Git 模板会记录实际提交，可用 `--ref` 固定版本。只运行可信模板生成的代码。
 
-上述写入型 make 命令与 route sync 均支持 `--dry-run --json`。旧的 create 只允许新目录。现有服务不要反复执行全量 CRUD 生成，先在独立目录导出并审查差异。
+## 已有 Go 服务
 
-### 从已有模板创建项目
+无需重新创建项目。在 go.mod 所在目录预览改动。
 
-从源码构建 CLI 需要 Go 1.24+。Git 模板还需要本机的 Git 命令。
-`new` 默认从 [go-template](https://github.com/Martindeeepdark/go-template) 拉取完整的 DDD 项目，包含 Dockerfile、镜像发布、部署回写和 Webhook 配置。`create` 保留离线生成 Gin MVC 的用法，生成的 CI 调用固定版本的公共工作流。
-
-```bash
-go-start new order-api --module example.org/order-api
-go-start new catalog-api --template kratos
-# 也可以指定任意 Git 模板
-go-start new another-api --repo https://github.com/Martindeeepdark/kratos_template.git \
-  --branch main --module example.org/another-api
-go-start inspect order-api --json
+```sh
+go-start make migration add_order_status --source orders_mysql --dry-run
+go-start make action orders/cancel --path /orders/cancel --dry-run --json
 ```
 
-先预览可加 `--dry-run --json`。本地模板可以直接传 `--local ../layouts --path ddd`。
-[模板别名、版本固定、缓存与文件处理规则](docs/templates.md)
+| 场景 | 使用指南 |
+| --- | --- |
+| 增量开发 | [在现有服务接入路由、测试和 SQL 迁移](docs/iteration.md) |
+| 统一响应 | [定义业务码与错误响应](docs/responses.md) |
+| 团队模板 | [自定义别名、固定版本和离线缓存](docs/templates.md) |
+| 数据库 | [从测试库生成 CRUD](docs/database-quickstart.md) |
+| 容器部署 | [可选的 GitOps 清单生成与检查](docs/deploy.md) |
 
-### 手动安装
+CLI 管理的业务路由使用 POST，健康检查使用 GET /health。新增领域时需要在入口显式传入 Handler。现有服务的自定义路由不由 CLI 接管。
 
-如果一键安装脚本无法使用,可以手动安装:
+## 参与项目
 
-```bash
-# 1. 安装
-go install github.com/Martindeeepdark/go-start/cmd/go-start@latest
+[报告问题](https://github.com/Martindeeepdark/go-start/issues) · [贡献指南](CONTRIBUTING.md) · [MIT](LICENSE)
 
-# 2. 添加到 PATH (只需一次)
-echo 'export PATH=$PATH:$(go env GOPATH)/bin' >> ~/.zshrc
-source ~/.zshrc
-
-# 3. 验证
-go-start --version
-```
-
-### 1 分钟体验
-
-```bash
-# 创建新项目
-go-start create my-api
-
-# 进入项目
-cd my-api
-
-# 配置数据库
-cp config.yaml.example config.yaml
-# 编辑 config.yaml 配置数据库连接
-
-# 运行
-go mod tidy
-go run cmd/server/main.go
-
-# 测试 API（业务接口全部为 POST，参数放在 JSON 请求体里）
-curl -X POST http://localhost:8080/api/v1/users/list -H 'Content-Type: application/json' -d '{}'
-```
-
-### 详细教程
-
-- 📚 **[5 分钟快速开始](QUICKSTART.md)** - 新手必读
-- 📖 **[详细教程](docs/TUTORIAL.md)** - 进阶功能
-- ⚙️ **[配置参考](docs/CONFIGURATION.md)** - 完整参数说明
-
----
-
-## ✨ 核心功能
-
-### 🎨 自动生成完整分层架构
-
-```
-internal/
-├── dal/              # GORM Gen 生成的类型安全查询 API
-│   ├── query/
-│   └── model/
-├── repository/       # 数据访问层（CRUD + 索引查询）
-├── service/          # 业务逻辑层（内置缓存）
-├── controller/       # HTTP 处理层（接口全部为 POST）
-└── routes/           # 路由自动注册
-```
-
-### 🔒 类型安全的查询 API
-
-```go
-// ✅ 类型安全，IDE 自动补全，编译时检查
-user, err := r.q.User.WithContext(ctx).
-    Where(r.q.User.Username.Eq("alice")).  // 无魔法字符串
-    Where(r.q.User.Age.Gte(18)).
-    First()
-```
-
-### ⚡ 索引查询自动生成
-
-```go
-// 如果有 idx_username 索引，自动生成
-func (r *UserRepository) GetByUsername(ctx context.Context, username string) (*User, error) {
-    return r.q.User.WithContext(ctx).
-        Where(r.q.User.Username.Eq(username)).
-        First()
-}
-```
-
-### 💾 内置缓存支持
-
-```go
-// Service 层自动包含缓存逻辑
-user, err := userService.GetByID(ctx, 1)
-// 首次查询数据库，后续从缓存读取（10 分钟过期）
-```
-
----
-
-## 构建要求
-
-从源码构建以 go.mod 中的版本为准。只有从数据库导出 CRUD 需要准备数据库。增量路由要求目标项目使用 Go 1.22+ 的 ServeMux 语义。
-
-### 从源码安装
-
-```bash
-git clone https://github.com/Martindeeepdark/go-start.git
-cd go-start
-go build -o bin/go-start ./cmd/go-start/
-sudo mv bin/go-start /usr/local/bin/
-```
-
-### 使用 go install
-
-```bash
-go install github.com/Martindeeepdark/go-start/cmd/go-start@latest
-```
-
-### 验证安装
-
-```bash
-go-start --version
-go-start gen db --help
-```
-
----
-
-## 📖 使用示例
-
-### 基础用法
-
-```bash
-# 从 MySQL 生成代码
-go-start gen db \
-  --dsn="root:pass@tcp(localhost:3306)/mydb" \
-  --tables=users,posts,comments
-
-# 从 PostgreSQL 生成代码
-go-start gen db \
-  --dsn="host=localhost user=root password=secret dbname=mydb" \
-  --tables=users
-
-# 使用通配符
-go-start gen db \
-  --dsn="..." \
-  --tables="user*"
-
-# 交互式选择表（推荐）
-go-start gen db \
-  --dsn="..." \
-  --interactive
-```
-
-### 高级用法
-
-```bash
-# 指定模块路径
-go-start gen db \
-  --dsn="..." \
-  --tables=users \
-  --module=github.com/username/my-api
-
-# 使用本地 DDD 项目模板
-go-start new order-api --local ../layouts/ddd --module example.org/order-api
-
-# 指定输出目录
-go-start gen db \
-  --dsn="..." \
-  --tables=users \
-  --output=./my-api
-```
-
----
-
-## 🏗️ 生成的代码结构
-
-### MVC 架构（默认）
-
-```
-my-api/
-├── cmd/
-│   └── server/
-│       └── main.go              # 应用入口（自动生成）
-├── internal/
-│   ├── dal/                     # GORM Gen 查询 API
-│   │   ├── query/
-│   │   │   ├── gen.go
-│   │   │   └── users.go
-│   │   └── model/
-│   │       └── users.gen.go
-│   ├── repository/              # 数据访问层
-│   │   └── users.go
-│   ├── service/                 # 业务逻辑层
-│   │   └── users.go
-│   ├── controller/              # HTTP 处理层
-│   │   └── users.go
-│   ├── routes/                  # 路由注册
-│   │   └── auto_routes.go
-│   └── model/                   # 领域模型
-│       └── user.go
-├── config/
-│   └── config.yaml.example      # 配置文件示例
-├── go.mod                       # Go 模块文件（自动生成）
-└── README.md                    # 项目说明
-```
-
-### DDD 项目示例（目录由所选模板决定）
-
-```
-my-api/
-├── internal/
-│   ├── domain/                  # 领域层
-│   │   └── user/
-│   │       ├── User.go          # 实体
-│   │       ├── repository.go    # 仓储接口
-│   │       └── service.go       # 领域服务
-│   ├── application/             # 应用层
-│   │   └── user/
-│   │       └── service.go       # 应用服务
-│   ├── infrastructure/          # 基础设施层
-│   │   └── persistence/
-│   │       └── UserRepositoryImpl.go
-│   └── interface/               # 接口层
-│       └── http/
-│           └── user/
-│               └── controller.go
-```
-
----
-
-## 🔧 配置说明
-
-### 环境变量
-
-生成的项目支持以下环境变量：
-
-| 变量名 | 说明 | 示例 |
-|--------|------|------|
-| `DATABASE_DSN` | 数据库连接字符串 | `root:pass@tcp(localhost:3306)/mydb` |
-| `REDIS_ADDR` | Redis 地址 | `localhost:6379` |
-| `SERVER_PORT` | 服务器端口 | `8080` |
-
-### 数据库支持
-
-- ✅ MySQL 5.7+
-- ✅ PostgreSQL 12+
-- 🟡 SQLite 3+（计划中）
-- 🟡 MongoDB（计划中）
-
----
-
-## 📚 文档
-
-- 📖 **[5 分钟快速开始](QUICKSTART.md)** - 新手必读教程
-- 🎓 **[详细教程](docs/TUTORIAL.md)** - 进阶功能和最佳实践
-- ⚙️ **[配置参考](docs/CONFIGURATION.md)** - 完整参数说明
-- 🏗️ **[架构设计](docs/ARCHITECTURE.md)** - 技术架构详解
-- ❓ **[常见问题](docs/FAQ.md)** - 问题解答
-
----
-
-## 🤝 参与贡献
-
-欢迎贡献代码、报告问题或提出建议！
-
-1. Fork 本仓库
-2. 创建特性分支 (`git checkout -b feature/AmazingFeature`)
-3. 提交更改 (`git commit -m 'Add some AmazingFeature'`)
-4. 推送到分支 (`git push origin feature/AmazingFeature`)
-5. 开启 Pull Request
-
-详见 [贡献指南](CONTRIBUTING.md)
-
----
-
-## 🙏 致谢
-
-- [GORM](https://github.com/go-gorm/gorm) - 强大的 Go ORM 库
-- [GORM Gen](https://github.com/go-gorm/gen) - 类型安全的 DAO 生成器
-- [Gin](https://github.com/gin-gonic/gin) - 高性能 Go Web 框架
-- [nunu](https://github.com/go-nunu/nunu) - 优秀的 Go 项目脚手架工具
-- [Cobra](https://github.com/spf13/cobra) - 强大的 CLI 应用框架
-
----
-
-## 📄 开源协议
-
-本项目基于 [MIT License](LICENSE) 开源。
-
----
-
-## 📮 联系方式
-
-- **问题反馈**: [GitHub Issues](https://github.com/Martindeeepdark/go-start/issues)
-- **功能建议**: [GitHub Discussions](https://github.com/Martindeeepdark/go-start/discussions)
-
----
-
-<div align="center">
-
-**⭐ 如果这个项目对你有帮助，请给个 Star 支持一下！**
-
-Made with ❤️ by [Martindeeepdark](https://github.com/Martindeeepdark)
-
-</div>
+感谢 [Nunu](https://github.com/go-nunu/nunu) 和 [Kratos](https://github.com/go-kratos/kratos) 提供的脚手架设计参考。

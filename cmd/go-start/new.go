@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/Martindeeepdark/go-start/internal/scaffold"
 	"github.com/spf13/cobra"
@@ -19,10 +21,11 @@ func newProjectCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "new <项目名称>",
 		Short: "从 Git 或本地模板创建项目，默认使用 go-template 的 DDD 骨架",
-		Example: `  go-start new order-api
+		Example: `  go-start new hello -t minimal
+  go-start new order-api
   go-start new order-api --repo https://github.com/Martindeeepdark/kratos_template.git --ref main
   go-start new order-api --local ../layouts/ddd --module example.org/order-api
-  go-start new order-api --template ddd@v1.2.0 --dry-run --json`,
+  go-start new order-api --template kratos --dry-run --json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
@@ -62,7 +65,24 @@ func newProjectCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printProject(cmd, p, asJSON)
+			if asJSON || p.DryRun {
+				return printProject(cmd, p, asJSON)
+			}
+			cmd.Printf("已创建 %s  ·  %d 个文件\n", p.Module, len(p.Files))
+			if p.Template.Commit != "" {
+				cmd.Printf("模板 %s @ %s\n", p.Template.Repository, p.Template.Commit)
+			}
+			cmd.Printf("\n  cd %s\n  go test ./...\n", name)
+			if _, err := entrypoint(name); err == nil {
+				cmd.Println("  go-start run")
+			}
+			if selected == "minimal" && p.Template.Repository == "" {
+				cmd.Println("\n另开终端测试")
+				cmd.Println("  curl -H 'Content-Type: application/json' -d '{\"name\":\"Go\"}' http://127.0.0.1:8080/hello")
+			} else if p.Template.Repository == dddRepo && p.Template.Ref == "HEAD" && p.Template.Path == "" {
+				cmd.Println("\n默认演示监听 127.0.0.1:8010，体验数据保存在内存中。")
+			}
+			return nil
 		},
 	}
 	flags := cmd.Flags()
@@ -82,39 +102,55 @@ func newProjectCmd() *cobra.Command {
 	return cmd
 }
 
-func lookupTemplate(file, alias string) (scaffold.Source, error) {
-	var source scaffold.Source
-	useDefaults := file == ""
-	if useDefaults {
+const dddRepo = "https://github.com/Martindeeepdark/go-template.git"
+
+func catalogSources(file string) (map[string]scaffold.Source, error) {
+	catalog := map[string]scaffold.Source{}
+	defaults := file == ""
+	if defaults {
 		dir, err := os.UserConfigDir()
 		if err != nil {
-			return source, err
+			return nil, err
 		}
 		file = filepath.Join(dir, "go-start", "templates.yaml")
+		catalog["minimal"] = scaffold.Source{Name: "minimal"}
+		catalog["ddd"] = scaffold.Source{Name: "ddd", Repository: dddRepo}
+		catalog["kratos"] = scaffold.Source{Name: "kratos", Repository: "https://github.com/Martindeeepdark/kratos_template.git"}
 	}
-	var catalog map[string]scaffold.Source
 	data, err := os.ReadFile(file)
-	if err == nil {
-		if err := yaml.Unmarshal(data, &catalog); err != nil {
-			return source, err
+	if defaults && os.IsNotExist(err) {
+		return catalog, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var custom map[string]scaffold.Source
+	if err = yaml.Unmarshal(data, &custom); err != nil {
+		return nil, fmt.Errorf("读取 %s: %w", file, err)
+	}
+	for name, source := range custom {
+		if name == "" || source.Repository == "" {
+			return nil, fmt.Errorf("模板列表 %s 中缺少 %q 的 repository", file, name)
 		}
-	} else if !useDefaults || !os.IsNotExist(err) {
-		return source, err
+		if err := scaffold.ValidateRepository(source.Repository); err != nil {
+			return nil, fmt.Errorf("模板 %q: %w", name, err)
+		}
+		source.Name = name
+		catalog[name] = source
+	}
+	return catalog, nil
+}
+
+func lookupTemplate(file, alias string) (scaffold.Source, error) {
+	catalog, err := catalogSources(file)
+	if err != nil {
+		return scaffold.Source{}, err
 	}
 	name, version, hasVersion := strings.Cut(alias, "@")
-	source, found := catalog[name]
-	if useDefaults && !found {
-		switch name {
-		case "ddd":
-			source.Repository = "https://github.com/Martindeeepdark/go-template.git"
-		case "kratos":
-			source.Repository = "https://github.com/Martindeeepdark/kratos_template.git"
-		}
+	source, ok := catalog[name]
+	if !ok {
+		return source, fmt.Errorf("没有模板 %q，运行 go-start template list 查看可用模板", name)
 	}
-	if name == "" || source.Repository == "" {
-		return source, fmt.Errorf("模板列表 %s 中缺少 %q 的 repository", file, name)
-	}
-	source.Name = name
 	if hasVersion {
 		if version == "" {
 			return source, fmt.Errorf("模板版本不能为空")
@@ -122,6 +158,48 @@ func lookupTemplate(file, alias string) (scaffold.Source, error) {
 		source.Ref = version
 	}
 	return source, nil
+}
+
+func newTemplateCmd() *cobra.Command {
+	root := &cobra.Command{Use: "template", Short: "查看可用的内置和 Git 模板"}
+	var file string
+	var asJSON bool
+	list := &cobra.Command{Use: "list", Short: "列出模板来源和版本，不拉取远端代码", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		catalog, err := catalogSources(file)
+		if err != nil {
+			return err
+		}
+		var names []string
+		for name := range catalog {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		if asJSON {
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(catalog)
+		}
+		w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 3, ' ', 0)
+		for _, name := range names {
+			s := catalog[name]
+			location := s.Repository
+			if location == "" {
+				location = "内置 · 标准库 HTTP 示例 · 无需 Git 或数据库"
+			} else {
+				if s.Ref == "" {
+					s.Ref = "HEAD"
+				}
+				location += " @ " + s.Ref
+				if s.Path != "" {
+					location += " / " + s.Path
+				}
+			}
+			fmt.Fprintf(w, "%s\t%s\n", name, location)
+		}
+		return w.Flush()
+	}}
+	list.Flags().StringVar(&file, "catalog", "", "自定义模板列表")
+	list.Flags().BoolVar(&asJSON, "json", false, "输出 JSON")
+	root.AddCommand(list)
+	return root
 }
 
 func newInspectCmd() *cobra.Command {

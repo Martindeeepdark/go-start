@@ -23,9 +23,8 @@ type Source struct {
 	Commit     string `yaml:"commit,omitempty" json:"commit,omitempty"`
 }
 
-// Use an isolated bare repository per source. No checkout or template scripts run.
-func (s *Source) snapshot(ctx context.Context, offline bool, output string) error {
-	remote := s.Repository
+// ValidateRepository rejects embedded credentials before a source is listed or fetched.
+func ValidateRepository(remote string) error {
 	if strings.HasPrefix(remote, "git@") && strings.Contains(remote, ":") {
 		remote = "ssh://" + strings.Replace(remote, ":", "/", 1)
 	}
@@ -33,6 +32,17 @@ func (s *Source) snapshot(ctx context.Context, offline bool, output string) erro
 	if err != nil || u.Hostname() == "" || u.RawQuery != "" || u.Fragment != "" ||
 		(u.Scheme != "https" && u.Scheme != "ssh") || (u.User != nil && (u.Scheme != "ssh" || u.User.String() != "git")) {
 		return fmt.Errorf("请使用不含凭据的 HTTPS 或 Git SSH 仓库地址")
+	}
+	return nil
+}
+
+// Use an isolated bare repository per source. No checkout or template scripts run.
+func (s *Source) snapshot(ctx context.Context, offline bool, output string) error {
+	if err := ValidateRepository(s.Repository); err != nil {
+		return err
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		return fmt.Errorf("Git 不可用。安装 Git，或使用 go-start new hello -t minimal 创建离线示例")
 	}
 	if s.Ref == "" {
 		s.Ref = "HEAD"

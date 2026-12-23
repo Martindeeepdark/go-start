@@ -49,7 +49,11 @@ func New(ctx context.Context, dest string, opts Options) (*Project, error) {
 	p := &Project{Version: 1, Template: opts.Source, Module: opts.Module, DryRun: opts.DryRun}
 	var tree fs.FS
 	var localRoot string
-	if opts.Local != "" {
+	if opts.Source.Name == "minimal" && opts.Source.Repository == "" && opts.Local == "" {
+		if opts.Source.Ref != "" || opts.Source.Path != "" {
+			return nil, fmt.Errorf("内置 minimal 模板不使用 Git 引用或子目录")
+		}
+	} else if opts.Local != "" {
 		if p.Template.Repository != "" || opts.Offline || p.Template.Ref != "" {
 			return nil, fmt.Errorf("本地目录不能同时指定 Git 参数")
 		}
@@ -105,7 +109,12 @@ func New(ctx context.Context, dest string, opts Options) (*Project, error) {
 		}
 		defer os.RemoveAll(stage)
 	}
-	if err := p.render(ctx, tree, stage); err != nil {
+	if tree == nil {
+		err = p.minimal(stage)
+	} else {
+		err = p.render(ctx, tree, stage)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -144,29 +153,6 @@ func (p *Project) render(ctx context.Context, tree fs.FS, stage string) error {
 	old := mod.Module.Mod.Path
 	if err := mod.AddModuleStmt(p.Module); err != nil {
 		return err
-	}
-	write := func(name string, content []byte, mode fs.FileMode) error {
-		p.Files = append(p.Files, name)
-		if p.DryRun {
-			return nil
-		}
-		local, err := filepath.Localize(name)
-		if err != nil {
-			return err
-		}
-		path := filepath.Join(stage, local)
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return err
-		}
-		file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode.Perm())
-		if err != nil {
-			return err
-		}
-		if _, err := file.Write(content); err != nil {
-			file.Close()
-			return err
-		}
-		return file.Close()
 	}
 	err = fs.WalkDir(tree, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -214,16 +200,43 @@ func (p *Project) render(ctx context.Context, tree fs.FS, stage string) error {
 		if err != nil {
 			return err
 		}
-		return write(name, b, info.Mode())
+		return p.write(stage, name, b, info.Mode())
 	})
 	if err != nil {
 		return err
 	}
+	return p.writeMetadata(stage)
+}
+
+func (p *Project) write(stage, name string, content []byte, mode fs.FileMode) error {
+	p.Files = append(p.Files, name)
+	if p.DryRun {
+		return nil
+	}
+	local, err := filepath.Localize(name)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(stage, local)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode.Perm())
+	if err != nil {
+		return err
+	}
+	if _, err := file.Write(content); err != nil {
+		file.Close()
+		return err
+	}
+	return file.Close()
+}
+func (p *Project) writeMetadata(stage string) error {
 	b, err := yaml.Marshal(p)
 	if err != nil {
 		return err
 	}
-	return write(metadata, b, 0644)
+	return p.write(stage, metadata, b, 0644)
 }
 
 var goPackage = regexp.MustCompile(`(?m)^([ \t]*option[ \t]+go_package[ \t]*=[ \t]*["'])([^"';]+)`)

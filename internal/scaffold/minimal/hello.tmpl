@@ -1,0 +1,18 @@
+package hello
+
+import (
+ "encoding/json"
+ "net/http"
+)
+
+// go-start:route POST /hello
+func (h *Handler) Greet(w http.ResponseWriter, r *http.Request) {
+ var body struct{Name string `json:"name"`}
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&body);err!=nil{
+ http.Error(w,"expected a JSON object",http.StatusBadRequest)
+ return
+ }
+ if body.Name==""{body.Name="World"}
+ w.Header().Set("Content-Type","application/json")
+ _=json.NewEncoder(w).Encode(map[string]string{"message":"Hello, "+body.Name+"!"})
+}

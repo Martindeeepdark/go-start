@@ -1,0 +1,24 @@
+package hello_test
+
+import (
+ "net/http/httptest"
+ "strings"
+ "testing"
+
+ "{{module}}/internal/httpapi"
+ "{{module}}/internal/httpapi/hello"
+)
+
+func TestGreet(t *testing.T){
+ mux:=httpapi.New(&hello.Handler{})
+ for _,tc:=range []struct{method,path,body string; code int; want string}{
+ {"POST","/hello",`{"name":"Go"}`,200,"Hello, Go!"},
+ {"GET","/hello","",405,""},
+ {"POST","/hello","bad",400,""},
+ {"GET","/health","",200,"ok"},
+ }{
+ w:=httptest.NewRecorder()
+ mux.ServeHTTP(w,httptest.NewRequest(tc.method,tc.path,strings.NewReader(tc.body)))
+ if w.Code!=tc.code||!strings.Contains(w.Body.String(),tc.want){t.Errorf("%s %s: %d %s",tc.method,tc.path,w.Code,w.Body.String())}
+ }
+}
