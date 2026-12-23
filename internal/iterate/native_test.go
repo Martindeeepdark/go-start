@@ -186,3 +186,26 @@ func(c *Controller) UsersDisable(ctx *gin.Context){}
 		t.Fatal(p, e)
 	}
 }
+
+func TestMVCProjectStubs(t *testing.T) {
+	nativeProject(t, ginLayout)
+	write(t, ".go-start/stubs/mvc_dto.go.tmpl", `package dto
+type {{.Action}}Request struct{ Reason string }
+type {{.Action}}Response struct{ OK bool }
+`)
+	apply(t)(Action("users/disable", "POST", "/api/v1/users/disable"))
+	file := "internal/dto/users_disable.go"
+	if !strings.Contains(content(t, file), "Reason string") {
+		t.Fatal("project override ignored")
+	}
+	write(t, ".go-start/stubs/mvc_controller.go.tmpl", "package controller\n")
+	if _, err := Action("users/promote", "POST", "/api/v1/users/promote"); err == nil {
+		t.Fatal("lost group annotation")
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Routes(); err == nil {
+		t.Fatal("missing DTO")
+	}
+}

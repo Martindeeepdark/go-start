@@ -231,12 +231,21 @@ func (l layout) routes() ([]Route, error) {
 		}
 		for i := range list {
 			if l.mvc && l.managed(list[i]) && !list[i].Pending {
-				svc, err := read(serviceAction(path))
-				if err == nil {
-					list[i].Pending = bytes.Contains(svc, []byte(pending))
-				} else if !errors.Is(err, fs.ErrNotExist) {
+				typed, err := typedReceiver(b, mvcType(list[i].Group))
+				if err != nil {
 					return nil, err
 				}
+				if !typed {
+					continue
+				}
+				if _, err := read(dtoAction(path)); err != nil {
+					return nil, fmt.Errorf("缺少接口 DTO: %w", err)
+				}
+				svc, err := read(serviceAction(path))
+				if err != nil {
+					return nil, fmt.Errorf("缺少业务方法文件: %w", err)
+				}
+				list[i].Pending = bytes.Contains(svc, []byte(pending)) || bytes.Contains(svc, []byte("pendingAction{"))
 			}
 		}
 		routes = append(routes, list...)

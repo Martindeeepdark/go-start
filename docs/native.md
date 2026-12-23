@@ -44,6 +44,12 @@ Controller 负责绑定参数、调用服务和统一响应。Service 返回业�
 - 修改路由注释后执行 `go-start route sync`。不要手改 `actions_gen.go`。可用 `go-start check --base origin/main` 对比本地已有的基线。
 - `go-start openapi` 优先执行项目的 `cmd/openapi/main.go`。没有导出器时，通过 go-common/httpx 生成 OpenAPI 3.1，覆盖路由、健康检查和可识别的路径参数。详细的请求和响应结构由项目导出器描述。提交 `docs/openapi.json` 后，CI 可用 `go-start openapi --check` 比较内容，文件保持不变。
 
+## 使用团队自己的 MVC 模板
+
+将需要改动的文件从 [内置模板目录](../internal/iterate/stubs) 复制到业务项目的 `.go-start/stubs/` 并提交。可单独覆盖 `mvc_dto.go.tmpl`、`mvc_controller.go.tmpl` 和 `mvc_service.go.tmpl`。下一次执行 `make action` 或 `make resource` 就会使用新模板，已有文件保持原样。
+
+禁用用户示例中，`{{.Type}}` 为 User，`{{.Operation}}` 为 Disable，`{{.Action}}` 为 UsersDisable。`{{.Module}}` 是 go.mod 里的模块路径。保留 Controller 的路由注释、方法签名和生成文件路径。先运行 `--dry-run` 检查改动范围，写入后运行 `go test ./...` 验证编译及实际请求。
+
 ## 批量创建接口
 
 ```sh

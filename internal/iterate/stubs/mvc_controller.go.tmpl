@@ -1,0 +1,22 @@
+package controller
+
+import (
+    "{{.Module}}/internal/dto"
+    "{{.Module}}/pkg/httpx/response"
+    "github.com/gin-gonic/gin"
+)
+
+// go-start:route {{.Group}} POST {{.Path}}
+func (ctrl *{{.Type}}Controller) {{.Operation}}(ctx *gin.Context) {
+    var req dto.{{.Action}}Request
+    if err := ctx.ShouldBindJSON(&req); err != nil {
+        response.BadRequest(ctx, "参数错误")
+        return
+    }
+    resp, err := {{.Service}}.{{.Operation}}(ctx.Request.Context(), &req)
+    if err != nil {
+        {{.Failure}}(ctx, err)
+        return
+    }
+    response.Success(ctx, resp)
+}

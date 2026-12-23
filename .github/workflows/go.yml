@@ -95,7 +95,7 @@ jobs:
       - name: Build the CLI and exercise minimal, DDD and MVC
         env:
           DDD_SHA: 66a2313a2fad5b9e5bba552bf4836672da954735
-          MVC_SHA: b760d249ccaf1d3fc5fcb52e578dcba1d713c360
+          MVC_SHA: dae5676b192572ec7218074d318cfe10e15a8a6a
           BUILD_SHA: fd070c5b2d685e9f480a4932650c72031fffc8a0
         run: |
           set -o pipefail

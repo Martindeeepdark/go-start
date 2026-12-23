@@ -24,6 +24,9 @@ func mvcType(group string) string {
 	return exported(group)
 }
 
+func dtoAction(file string) string {
+	return "internal/dto/" + strings.TrimSuffix(filepath.Base(file), "_action.go") + ".go"
+}
 func serviceAction(file string) string {
 	return "internal/service/" + filepath.Base(file)
 }
@@ -118,12 +121,21 @@ func new%[1]sController()*%[1]sController{return New%[1]sController(service.New%
 			return nil, "", e
 		}
 	}
-	dto := "internal/dto/" + strings.TrimSuffix(filepath.Base(r.File), "_action.go") + ".go"
-	if err := p.create(dto, []byte(fmt.Sprintf(`package dto
-type %[1]sRequest struct{}
-type %[1]sResponse struct{}
-`, r.Action))); err != nil {
-		return nil, "", err
+	data := struct {
+		Route
+		Module, Type, Operation, Service, Failure string
+	}{r, mod, typ, method, svc, failure}
+	for _, stub := range []struct{ name, path string }{
+		{"mvc_dto", dtoAction(r.File)},
+		{"mvc_service", serviceAction(r.File)},
+	} {
+		b, err := renderProjectStub(stub.name, data)
+		if err != nil {
+			return nil, "", err
+		}
+		if err = p.create(stub.path, b); err != nil {
+			return nil, "", err
+		}
 	}
 	const pendingFile = "internal/service/action_pending.go"
 	if _, e := planned(p, pendingFile); errors.Is(e, fs.ErrNotExist) {
@@ -140,34 +152,18 @@ type %[1]sResponse struct{}
 	} else if e != nil {
 		return nil, "", e
 	}
-	if err := p.create(serviceAction(r.File), []byte(fmt.Sprintf(`package service
- import(
- "context"
- "%[1]s/internal/dto"
- )
- func(s *%[2]sService) %[3]s(ctx context.Context,req *dto.%[4]sRequest)(*dto.%[4]sResponse,error){
- // TODO(go-start): implement the use case and return the public response.
- return nil,pendingAction{}
- }
-`, mod, typ, method, r.Action))); err != nil {
+	handler, err := renderProjectStub("mvc_controller", data)
+	if err != nil {
 		return nil, "", err
 	}
-	handler := fmt.Sprintf(`package controller
- import(
- "github.com/gin-gonic/gin"
- "%[1]s/internal/dto"
- "%[1]s/pkg/httpx/response"
- )
- // go-start:route %[2]s POST %[3]s
- func(ctrl *%[4]sController) %[5]s(ctx *gin.Context){
- var req dto.%[6]sRequest
- if err:=ctx.ShouldBindJSON(&req);err!=nil{response.BadRequest(ctx,"参数错误");return}
- resp,err:=%[7]s.%[5]s(ctx.Request.Context(),&req)
- if err!=nil{%[8]s(ctx,err);return}
- response.Success(ctx,resp)
- }
-`, mod, r.Group, r.Path, typ, method, r.Action, svc, failure)
-	return p, handler, nil
+	declared, err := ginLayout.declared(r.File, handler)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(declared) != 1 || declared[0].Action != r.Action || declared[0].Group != r.Group || declared[0].pattern() != r.pattern() {
+		return nil, "", fmt.Errorf("mvc_controller 模板需要保留方法签名与路由注释")
+	}
+	return p, string(handler), nil
 }
 
 // Route groups carry middleware. Passing the actual Gin group preserves it.
