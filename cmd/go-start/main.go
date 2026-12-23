@@ -43,6 +43,9 @@ func main() {
 		SilenceErrors: true,
 	}
 
+	// Cobra's Print helpers default to stderr. Keep normal output usable in pipelines.
+	rootCmd.SetOut(os.Stdout)
+	rootCmd.SetErr(os.Stderr)
 	rootCmd.AddCommand(newProjectCmd(), newRunCmd(), newTemplateCmd(), newInspectCmd())
 	rootCmd.AddCommand(newMakeCmd(), newRouteCmd(), newCheckCmd())
 	rootCmd.AddCommand(newCreateCmd())

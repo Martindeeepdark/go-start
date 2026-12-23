@@ -14,8 +14,8 @@ go-start doctor --verbose
 
 ```sh
 bin=$(go env GOBIN)
-path=$(go env GOPATH)
-export PATH="${bin:-${path%%:*}/bin}:$PATH"
+go_path=$(go env GOPATH)
+export PATH="${bin:-${go_path%%:*}/bin}:$PATH"
 ```
 
 Windows 可在 PowerShell 执行

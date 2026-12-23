@@ -6,8 +6,8 @@ version="${GO_START_VERSION:-main}"
 go install "github.com/Martindeeepdark/go-start/cmd/go-start@$version"
 bin=$(go env GOBIN)
 if [ -z "$bin" ]; then
-  path=$(go env GOPATH)
-  bin="${path%%:*}/bin"
+  go_path=$(go env GOPATH)
+  bin="${go_path%%:*}/bin"
 fi
 "$bin/go-start" --version
 case ":$PATH:" in
