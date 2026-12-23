@@ -1,0 +1,18 @@
+# {{module}}
+
+A standard-library HTTP service. Run `go test ./...` and `go run .` with Go 1.22 or newer. To change the local port use `go run . -port 8081`.
+
+```sh
+curl http://127.0.0.1:8080/health
+curl -H 'Content-Type: application/json' -d '{"name":"Go"}' http://127.0.0.1:8080/hello
+```
+
+Edit `internal/httpapi/hello/greet_endpoint.go` and its test to change the response. The generated router is managed by go-start.
+
+```sh
+go-start route list
+go-start make action hello/wave --path /hello/wave --dry-run
+go-start check
+```
+
+Remove `--dry-run` to create the action. Implement the stub and change its test before running check again. Adding a new domain also requires passing its handler to httpapi.New in main.go.

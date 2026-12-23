@@ -70,19 +70,58 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25'
-      - name: Generate and build both project layouts
+      - name: Build the CLI and exercise minimal, DDD and MVC
         env:
-          TEMPLATE_SHA: 6ee30a6ee4c4a5a0344f3f534b6cda92f2e57354
+          DDD_SHA: 66a2313a2fad5b9e5bba552bf4836672da954735
+          MVC_SHA: fd070c5b2d685e9f480a4932650c72031fffc8a0
         run: |
           go build -o "$RUNNER_TEMP/go-start" ./cmd/go-start
           cd "$RUNNER_TEMP"
-          ./go-start new orders --module example.org/orders --ref "$TEMPLATE_SHA"
+          export PATH="$RUNNER_TEMP:$PATH"
+          go-start template list --json | jq -e '.minimal and .ddd and .mvc'
+          go-start new hello -t minimal
+          (
+            cd hello
+            export GOPROXY=off
+            go test ./...
+            go-start check
+            go-start route list | grep -F /hello
+            go-start make action hello/wave --path /hello/wave --dry-run
+            test ! -e internal/httpapi/hello/wave_endpoint.go
+            setsid go-start run >minimal.log 2>&1 &
+            pid=$!
+            trap 'kill -- -"$pid" 2>/dev/null || true' EXIT
+            curl --retry 60 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/health | jq -e '.status=="ok"'
+            curl -fsS -H 'Content-Type: application/json' -d '{"name":"Go"}' http://127.0.0.1:8080/hello | jq -e '.message=="Hello, Go!"'
+          )
+          ./go-start new orders --module example.org/orders --ref "$DDD_SHA"
           test -s orders/.github/workflows/build.yml
           test -s orders/build/Dockerfile
           (cd orders && go test ./... && go build ./...)
+          (
+            cd orders
+            setsid go-start run >ddd.log 2>&1 &
+            pid=$!
+            trap 'kill -- -"$pid" 2>/dev/null || true' EXIT
+            curl --retry 60 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8010/health
+            curl -fsS -H 'Content-Type: application/json' -d '{"username":"demo","email":"demo@example.org","phone":"13000000000","password":"test-only"}' http://127.0.0.1:8010/users | jq -e '.ID==1 and .Username=="demo"'
+          )
+          ./go-start new shop -t mvc --module example.org/shop --ref "$MVC_SHA"
+          (
+            cd shop
+            test -s Dockerfile
+            test -s .github/workflows/build.yml
+            go test -mod=readonly ./...
+            go build ./...
+            setsid go-start run >mvc.log 2>&1 &
+            pid=$!
+            trap 'kill -- -"$pid" 2>/dev/null || true' EXIT
+            curl --retry 60 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/health | jq -e '.status=="ok"'
+            curl -fsS -H 'Content-Type: application/json' -d '{"username":"alex","email":"alex@example.org"}' http://127.0.0.1:8080/api/v1/users/create | jq -e '.code==0 and .data.id==1 and .data.username=="alex"'
+          )
           ./go-start create mvc-demo --module example.org/mvc-demo
           cd mvc-demo
-          grep -F "go-template/.github/workflows/build.yml@$TEMPLATE_SHA" .github/workflows/build.yml
+          grep -F "go-start-layout-mvc/.github/workflows/build.yml@$MVC_SHA" .github/workflows/build.yml
           go mod tidy
           go test ./...
           go build ./...
@@ -121,7 +160,9 @@ jobs:
         fi
 
         echo "🔨 Building ${OUTPUT_NAME}..."
-        go build -ldflags="-s -w" -o "bin/${OUTPUT_NAME}" ./cmd/go-start
+        VERSION="dev-${GITHUB_SHA:0:8}"
+        if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VERSION="$GITHUB_REF_NAME"; fi
+        go build -ldflags="-s -w -X main.Version=${VERSION}" -o "bin/${OUTPUT_NAME}" ./cmd/go-start
 
         echo "📁 Binary files:"
         ls -lh bin/
@@ -187,9 +228,8 @@ jobs:
         echo "# 解压下载的文件" >> release_notes.md
         echo "tar xzf go-start-*.tar.gz" >> release_notes.md
         echo "" >> release_notes.md
-        echo "# 移动到 PATH 目录" >> release_notes.md
-        echo "mv go-start /usr/local/bin/" >> release_notes.md
-        echo "chmod +x /usr/local/bin/go-start" >> release_notes.md
+        echo "# 以 Linux AMD64 为例" >> release_notes.md
+        echo "install -m 755 go-start-linux-amd64 /usr/local/bin/go-start" >> release_notes.md
         echo "\`\`\`" >> release_notes.md
 
     - name: List artifacts

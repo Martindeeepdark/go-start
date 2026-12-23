@@ -91,7 +91,7 @@ func TestDefaultGitTemplate(t *testing.T) {
 	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "AppData", "LocalAppData"} {
 		t.Setenv(key, root)
 	}
-	const remote = "https://github.com/Martindeeepdark/go-template.git"
+	const remote = "https://github.com/Martindeeepdark/go-start-layout-ddd.git"
 	repo := filepath.Join(root, "template")
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "url."+filepath.ToSlash(repo)+".insteadOf")
@@ -101,7 +101,7 @@ func TestDefaultGitTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	const workflow = ".github/workflows/build.yml"
-	for file, body := range map[string]string{"go.mod": "module go-template\n", workflow: "name: delivery\n", "Dockerfile": "FROM scratch\n"} {
+	for file, body := range map[string]string{"go.mod": "module go-start-layout-ddd\n", workflow: "name: delivery\n", "Dockerfile": "FROM scratch\n"} {
 		if err := os.WriteFile(filepath.Join(repo, file), []byte(body), 0644); err != nil {
 			t.Fatal(err)
 		}
@@ -122,9 +122,12 @@ func TestDefaultGitTemplate(t *testing.T) {
 			t.Fatalf("%s: %v %s", file, err, data)
 		}
 	}
-	other, err := lookupTemplate("", "kratos@v1")
-	if err != nil || other.Ref != "v1" || other.Repository != "https://github.com/Martindeeepdark/kratos_template.git" {
+	other, err := lookupTemplate("", "mvc@v1")
+	if err != nil || other.Ref != "v1" || other.Repository != "https://github.com/Martindeeepdark/go-start-layout-mvc.git" {
 		t.Fatal(other, err)
+	}
+	if _, err := lookupTemplate("", "kratos"); err == nil {
+		t.Fatal("unexpected built-in template")
 	}
 	if _, err := lookupTemplate("missing.yaml", "ddd"); err == nil {
 		t.Fatal("explicit catalog was ignored")

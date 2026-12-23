@@ -3,26 +3,50 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	"github.com/spf13/cobra"
 )
 
-var (
-	// Version is set by build flags or git tag
-	// If not set, defaults to "dev"
-	Version = "v1.6.1"
-)
+// Version can be set by a release build. go install records its module version.
+var Version = "dev"
+
+func versionString() string {
+	if Version != "dev" {
+		return Version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		if info.Main.Version != "" && info.Main.Version != "(devel)" {
+			return info.Main.Version
+		}
+		for _, s := range info.Settings {
+			if s.Key == "vcs.revision" && len(s.Value) >= 8 {
+				return "dev-" + s.Value[:8]
+			}
+		}
+	}
+	return "dev"
+}
 
 func main() {
+	Version = versionString()
 	var rootCmd = &cobra.Command{
-		Use:           "go-start",
-		Short:         "Go Web 项目脚手架 & 代码生成器",
-		Long:          `从模板创建 Go 项目，在已有模块中新增 HTTP 接口、维护路由和检查 SQL 迁移。`,
+		Use:   "go-start",
+		Short: "Go Web 项目脚手架 & 代码生成器",
+		Long:  `从模板创建 Go 服务，给现有模块增加接口、测试和迁移。`,
+		Example: `  go-start new hello -t minimal
+  cd hello
+  go-start run
+  go-start template list`,
+		SilenceUsage:  true,
 		Version:       Version,
 		SilenceErrors: true,
 	}
 
-	rootCmd.AddCommand(newProjectCmd(), newInspectCmd())
+	// Cobra's Print helpers default to stderr. Keep normal output usable in pipelines.
+	rootCmd.SetOut(os.Stdout)
+	rootCmd.SetErr(os.Stderr)
+	rootCmd.AddCommand(newProjectCmd(), newRunCmd(), newTemplateCmd(), newInspectCmd())
 	rootCmd.AddCommand(newMakeCmd(), newRouteCmd(), newCheckCmd())
 	rootCmd.AddCommand(newCreateCmd())
 	rootCmd.AddCommand(newGenCmd())

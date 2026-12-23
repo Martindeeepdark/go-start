@@ -1,175 +1,99 @@
-# go-start 快速开始
+# 从第一个请求到第二个接口
 
-已有服务请先读[增量开发指南](docs/iteration.md)。下文仅演示在新目录中使用数据库全量生成。构建本工具需要 Go 1.24+，此示例另需测试数据库。
+## 安装与排错
 
-## 第一步：构建工具
+安装需要 Go 1.24+。当前指南使用 main 上的新命令。首次安装会下载 CLI 的依赖。
 
-```bash
-cd /path/to/go-start
-go build -o bin/go-start ./cmd/go-start
+```sh
+go install github.com/Martindeeepdark/go-start/cmd/go-start@main
+go-start version
+go-start doctor --verbose
 ```
 
-## 第二步：准备数据库
+找不到 go-start 时检查 `go env GOBIN`，为空时使用 GOPATH 第一项的 bin 目录。macOS 和 Linux 可在当前终端执行
 
-创建一个测试表：
-
-```sql
-CREATE DATABASE testdb;
-USE testdb;
-
-CREATE TABLE users (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    username VARCHAR(50) NOT NULL UNIQUE,
-    email VARCHAR(100) NOT NULL UNIQUE,
-    age INT DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_username (username),
-    INDEX idx_email (email)
-);
+```sh
+bin=$(go env GOBIN)
+go_path=$(go env GOPATH)
+export PATH="${bin:-${go_path%%:*}/bin}:$PATH"
 ```
 
-## 第三步：生成代码
+Windows 可在 PowerShell 执行
 
-```bash
-./bin/go-start gen db \
-  --dsn="root:password@tcp(localhost:3306)/testdb" \
-  --tables=users \
-  --output=./myproject \
-  --module=github.com/username/myproject
+```powershell
+$bin = go env GOBIN
+if (-not $bin) { $bin = Join-Path ((go env GOPATH).Split(';')[0]) 'bin' }
+$env:Path = "$bin;$env:Path"
 ```
 
-**预期输出**：
+## 运行示例
 
-```
-🔌 正在连接数据库...
-📊 DSN: root:***@tcp(localhost:3306)/testdb
-📋 将生成 1 张表: users
-🏗️  架构模式: MVC
-
-✅ 代码生成完成！
-
-📦 已生成:
-  ✓ Model (数据模型)
-  ✓ Repository (数据访问层 + CRUD + 高级查询)
-  ✓ Service (业务逻辑层 + 缓存)
-  ✓ Controller (HTTP 处理器，接口全部为 POST)
-  ✓ Routes (路由注册)
-  ✓ pkg/cache (Redis 缓存封装)
-  ✓ pkg/httpx/response (统一响应格式)
+```sh
+go-start new hello -t minimal
+cd hello
+go test ./...
+go-start run
 ```
 
-## 第四步：查看生成的代码
+另开终端，检查健康状态和业务响应。
 
-```bash
-tree myproject -L 3
+```sh
+curl http://127.0.0.1:8080/health
+curl -H 'Content-Type: application/json' -d '{"name":"Go"}' http://127.0.0.1:8080/hello
 ```
 
-你会看到：
+预期分别返回 `{"status":"ok"}` 和 `{"message":"Hello, Go!"}`。PowerShell 可用 `Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/hello -ContentType application/json -Body '{"name":"Go"}'`。
 
-```
-myproject/
-├── cmd/
-│   └── server/
-│       └── main.go              # ✅ 应用入口（已生成）
-├── internal/
-│   ├── dal/                     # GORM Gen 查询 API
-│   │   ├── query/
-│   │   │   ├── gen.go
-│   │   │   └── users.go
-│   │   └── model/
-│   │       └── users.gen.go
-│   ├── model/
-│   │   └── common.go            # ✅ 通用模型（已生成）
-│   ├── repository/              # 数据访问层
-│   │   └── users.go
-│   ├── service/                 # 业务逻辑层（带缓存）
-│   │   └── users.go
-│   ├── controller/              # HTTP 处理层（接口全部为 POST）
-│   │   └── users.go
-│   └── routes/                  # 路由注册
-│       └── auto_routes.go
-├── pkg/
-│   ├── cache/
-│   │   └── cache.go             # ✅ Redis 缓存封装（已生成）
-│   └── httpx/
-│       └── response/
-│           └── response.go      # ✅ 统一响应格式（已生成）
-├── go.mod                       # ✅ Go 模块文件（已生成）
-└── config.yaml.example          # ✅ 配置文件示例（已生成）
+8080 被占用时运行 `go-start run -- -port 8081`，请求端口也改成 8081。按 Ctrl+C 停止。程序入口可以是 main.go、cmd/main.go 或 cmd/server/main.go，也可以手动指定 `go-start run --entry ./cmd/api`。
+
+## 完成第二个接口
+
+1. 在 hello 目录执行以下命令。如果已按首页生成过，可以直接进入下一步。
+
+```sh
+go-start make action hello/wave --path /hello/wave
+go-start route list
 ```
 
-## 第五步：运行服务
+2. 将 `internal/httpapi/hello/wave_endpoint.go` 替换为以下实现。保留方法上的路由声明。
 
-**✅ main.go 已经生成，无需手动编写！**
+```go
+package hello
 
-```bash
-cd myproject
+import "net/http"
 
-# 设置数据库环境变量
-export DATABASE_DSN="root:password@tcp(localhost:3306)/testdb"
-
-# 运行服务
-go run cmd/server/main.go
+// go-start:route POST /hello/wave
+func (h *Handler) Wave(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"message":"Hi!"}`))
+}
 ```
 
-**预期输出**：
+3. 将 `internal/httpapi/hello/wave_endpoint_test.go` 替换为以下测试，然后验证。
 
-```
-2024/12/26 15:30:00 INFO Starting github.com/username/myproject...
-2024/12/26 15:30:01 INFO Database connected successfully
-2024/12/26 15:30:01 INFO [GIN-debug] Listening and serving HTTP on :8080
-```
+```go
+package hello
 
-## 第六步：测试 API
+import (
+	"net/http/httptest"
+	"testing"
+)
 
-业务接口全部使用 POST，参数放在 JSON 请求体里；`GET /health` 是健康探查。
-
-```bash
-# 创建用户
-curl -X POST http://localhost:8080/api/v1/users/create \
-  -H "Content-Type: application/json" \
-  -d '{"username":"alice","email":"alice@example.com","age":25}'
-
-# 获取列表
-curl -X POST http://localhost:8080/api/v1/users/list \
-  -H "Content-Type: application/json" \
-  -d '{"page":1,"page_size":20}'
-
-# 获取详情
-curl -X POST http://localhost:8080/api/v1/users/detail \
-  -H "Content-Type: application/json" \
-  -d '{"id":1}'
-
-# 更新
-curl -X POST http://localhost:8080/api/v1/users/update \
-  -H "Content-Type: application/json" \
-  -d '{"id":1,"username":"alice_updated","age":26}'
-
-# 删除
-curl -X POST http://localhost:8080/api/v1/users/delete \
-  -H "Content-Type: application/json" \
-  -d '{"id":1}'
+func TestWave(t *testing.T) {
+	w := httptest.NewRecorder()
+	(&Handler{}).Wave(w, httptest.NewRequest("POST", "/hello/wave", nil))
+	if w.Code != 200 || w.Body.String() != `{"message":"Hi!"}` {
+		t.Fatalf("unexpected response: %d %s", w.Code, w.Body.String())
+	}
+}
 ```
 
-## 完成！🎉
+```sh
+go test ./...
+go-start check
+go-start run
+```
 
-你现在有了一套完整的 POST 接口，包括：
+此时应显示两条业务路由、零个问题。另开终端执行 `curl -X POST http://127.0.0.1:8080/hello/wave`，应返回 `{"message":"Hi!"}`。
 
-- ✅ 类型安全的数据库操作（GORM Gen）
-- ✅ 数据访问层（Repository）
-- ✅ 业务逻辑层（Service，带缓存支持）
-- ✅ HTTP 处理层（Controller）
-- ✅ 自动路由注册
-- ✅ 详细的中文注释
-
-**每个功能都有详细注释，专注于业务逻辑即可！**
-
-## 下一步
-
-- 查看完整示例：[docs/COMPLETE_EXAMPLE.md](./docs/COMPLETE_EXAMPLE.md)
-- 了解技术选型：[docs/GORM_TECH_CHOICE.md](./docs/GORM_TECH_CHOICE.md)
-- 查看功能清单：[docs/FEATURE_CHECKLIST.md](./docs/FEATURE_CHECKLIST.md)
-
----
-
-**重点**：生成的所有代码都有详细中文注释，即使你是新人也能快速理解！
+下一步可以尝试[已有项目增量开发](docs/iteration.md)或[使用自己的 Git 模板](docs/templates.md)。

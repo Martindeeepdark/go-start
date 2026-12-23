@@ -2,23 +2,36 @@
 
 `new` 可以从 Git、已配置的模板别名或本地目录读取一个完整的 Go 模块。三种来源每次只选一种。输出目录位于当前目录下，不能已经存在。已有的 `create`、`gen db` 和 `gen sql` 仍使用各自原有的生成流程。
 
+## 列出可用模板
+
+```sh
+go-start template list
+go-start template list --json
+go-start template list --catalog templates.yaml
+go-start new hello -t minimal
+```
+
+minimal 随 CLI 分发，生成仅依赖标准库的 HTTP 项目，无需 Git。它支持 --module 和 --dry-run，不接受 Git 的版本和子目录参数。内置示例支持 go-start run 和 go-start check。
+
 ## 默认模板
 
 ```bash
 go-start new orders --module example.org/orders
 go-start new crm --template ddd --ref main --dry-run --json
-go-start new gateway --template kratos
+go-start new shop --template mvc
 ```
 
-省略来源等同于 `--template ddd`，每次创建从 Git 拉取最新 HEAD。内置别名 ddd 指向 [go-template](https://github.com/Martindeeepdark/go-template)，kratos 指向 [kratos_template](https://github.com/Martindeeepdark/kratos_template)。用户配置的同名别名优先，显式传入的 `--catalog` 只查该文件。用 `--ref` 固定版本。现有项目不会被静默覆盖或自动升级。
+省略来源等同于 `--template ddd`，每次创建从 Git 拉取最新 HEAD。内置别名 ddd 指向 [go-start-layout-ddd](https://github.com/Martindeeepdark/go-start-layout-ddd)，mvc 指向 [go-start-layout-mvc](https://github.com/Martindeeepdark/go-start-layout-mvc)。用户配置的同名别名优先，显式传入的 `--catalog` 只查该文件。用 `--ref` 固定版本。现有项目不会被静默覆盖或自动升级。
 
-DDD 项目保留模板仓的工作流和 build/Dockerfile。MVC 的 `create` 仍可离线生成，根目录 Dockerfile 配合按提交固定的公共工作流。默认只验证构建。开启镜像发布、GitOps 回写、通用 CI_WEBHOOK 或飞书 FEISHU_WEBHOOK，详见 [模板配置](https://github.com/Martindeeepdark/go-template#ci镜像与通知)。其他 Git 模板保留自己的交付配置。
+当前默认 DDD 项目可用 go-start run 启动本机内存示例，真实 MySQL 入口为 go run ./cmd user-service。DDD 项目保留模板仓的工作流和 build/Dockerfile。使用 `go-start new shop -t mvc` 从 MVC 专仓获取 Gin 项目，`go-start run` 在 8080 启动内存示例，添加 `-- -config config.yaml` 可连接 MySQL 或 PostgreSQL。两种 Git 模板均自带构建工作流。已有项目和个人模板列表不会自动改写，如果曾经配置同名别名，请用 `go-start template list` 确认实际来源。
+
+旧版 MVC 的 `create` 仍可离线生成，根目录 Dockerfile 配合按提交固定的公共工作流。默认只验证构建。开启镜像发布、GitOps 回写、通用 CI_WEBHOOK 或飞书 FEISHU_WEBHOOK，详见 [模板配置](https://github.com/Martindeeepdark/go-start-layout-ddd#ci镜像与通知)。其他 Git 模板保留自己的交付配置。
 
 ## 从 Git 创建
 
 ```bash
 go-start new order-api \
-  --repo https://github.com/Martindeeepdark/kratos_template.git \
+  --repo https://github.com/Martindeeepdark/go-start-layout-mvc.git \
   --ref main --module example.org/order-api --dry-run --json
 ```
 
@@ -34,8 +47,8 @@ go-start new order-api \
 将以下内容保存为 `templates.yaml`。每个键对应一个 Git 模板，`path` 和 `ref` 可以省略。
 
 ```yaml
-kratos:
-  repository: https://github.com/Martindeeepdark/kratos_template.git
+mvc:
+  repository: https://github.com/Martindeeepdark/go-start-layout-mvc.git
   ref: main
 ddd:
   repository: https://github.com/your-org/layouts.git
@@ -44,7 +57,7 @@ ddd:
 ```
 
 ```bash
-go-start new order-api --catalog templates.yaml --template kratos
+go-start new order-api --catalog templates.yaml --template mvc
 go-start new inventory-api --catalog templates.yaml --template ddd@v1.2.0
 ```
 

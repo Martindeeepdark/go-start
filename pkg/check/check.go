@@ -49,31 +49,12 @@ func CheckGoVersion() *GoVersionInfo {
 	info.Minor = parseInt(matches[2])
 	info.Patch = parseInt(matches[3])
 
-	// Check version compatibility
-	// Recommended: 1.21 - 1.23
-	// Warning for 1.24+ (known GORM Gen compatibility issues)
-	if info.Minor < 21 {
-		info.Valid = false
-		info.Warnings = append(info.Warnings,
-			fmt.Sprintf("❌ Go 版本过低: %s", info.Version),
-			"   需要 Go 1.21 或更高版本",
-			"   请升级 Go: https://go.dev/dl/",
-		)
+	// Match the CLI module's minimum Go toolchain.
+	if info.Major < 1 || info.Major == 1 && info.Minor < 24 {
+		info.Warnings = append(info.Warnings, "go-start 需要 Go 1.24 或更高版本，见 https://go.dev/dl/")
 		return info
 	}
 
-	if info.Minor >= 24 {
-		info.Valid = true
-		info.Warnings = append(info.Warnings,
-			fmt.Sprintf("⚠️  检测到 Go %d.%d", info.Minor, info.Patch),
-			"   Go 1.24+ 与 GORM Gen 存在已知兼容性问题",
-			"   建议使用 Go 1.21-1.23 以获得最佳体验",
-			"   或在生成代码时使用: GOTOOLCHAIN=local go1.21 start gen db",
-		)
-		return info
-	}
-
-	// Perfect version (1.21-1.23)
 	info.Valid = true
 	return info
 }

@@ -171,7 +171,20 @@ func registry(routes []Route) ([]byte, error) {
 	if file.Go == nil || version.Compare("go"+file.Go.Version, "go1.22") < 0 {
 		return nil, fmt.Errorf("HTTP 路由使用 ServeMux 的方法和路径参数，go.mod 需要声明 go 1.22 或更高版本")
 	}
-	if err = validate(routes); err != nil {
+	return renderRegistry(mod, routes)
+}
+
+// InitialIndex uses the same signed registry as route sync, before the module exists on disk.
+func InitialIndex(mod string, routes []Route) ([]byte, error) {
+	body, err := renderRegistry(mod, routes)
+	if err != nil {
+		return nil, err
+	}
+	return signed(body), nil
+}
+
+func renderRegistry(mod string, routes []Route) ([]byte, error) {
+	if err := validate(routes); err != nil {
 		return nil, err
 	}
 	slices.SortFunc(routes, func(a, b Route) int {

@@ -26,7 +26,7 @@
 
 ### Prerequisites
 
-- Go 1.21 or higher
+- Go 1.24 or higher
 - MySQL 5.7+ or PostgreSQL 12+
 
 ### Installation
@@ -39,7 +39,7 @@ cd {{.ProjectName}}
 
 2. Install dependencies
 ```bash
-go mod download
+go mod tidy
 ```
 
 3. Configure the application
@@ -97,14 +97,10 @@ Edit `config.yaml` to configure:
 4. Create controller in `internal/controller/`
 5. Register the POST route in `internal/controller/controller.go`
 
-## License
-
-MIT
-
 ## Delivery
 
 Run `go mod tidy` and commit go.mod and go.sum before the first push.
 Build with `docker build -t {{.ProjectName}} .`, then mount config.yaml read-only at /app/config.yaml (UID 10001).
 The workflow verifies PRs without credentials. Set IMAGE_REGISTRY and ACR_USERNAME / ACR_PASSWORD to enable publishing.
 Optional CI_WEBHOOK (JSON) and FEISHU_WEBHOOK (card) are repository secrets.
-See [workflow settings](https://github.com/Martindeeepdark/go-template/tree/6ee30a6ee4c4a5a0344f3f534b6cda92f2e57354#ci镜像与通知) for GO_IMAGE, RUNTIME_IMAGE and GitOps settings.
+See [workflow settings](https://github.com/Martindeeepdark/go-start-layout-mvc/tree/fd070c5b2d685e9f480a4932650c72031fffc8a0#ci镜像与通知) for GO_IMAGE, RUNTIME_IMAGE and GitOps settings.
