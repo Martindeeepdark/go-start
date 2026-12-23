@@ -121,15 +121,30 @@ func Run(dry bool, build func() (Plan, error)) (Plan, error) {
 }
 
 func (p Plan) apply() (err error) {
-	// All creates are reversible. A single compare-and-swap must be the final change.
-	for i, c := range p {
-		if c.Action == "update" && i != len(p)-1 {
-			return fmt.Errorf("更新 %s 必须是最后一步", c.Path)
+	// A group migration updates both the signed registry and its mount.
+	// Check both snapshots before writing, then restore our own changes on
+	// failure without replacing any concurrent user edit.
+	for _, c := range p {
+		if c.Action == "update" {
+			data, e := read(c.Path)
+			if e != nil || !bytes.Equal(data, c.before) {
+				return fmt.Errorf("%s 在规划后已改变", c.Path)
+			}
 		}
 	}
+	var updated []Change
 	var created []string
 	defer func() {
 		if err != nil {
+			for i := len(updated) - 1; i >= 0; i-- {
+				c := updated[i]
+				data, e := read(c.Path)
+				if e != nil || !bytes.Equal(data, c.content) {
+					err = errors.Join(err, fmt.Errorf("%s 被其他进程改写，无法回滚", c.Path))
+					continue
+				}
+				err = errors.Join(err, replaceFile(c.Path, c.before))
+			}
 			for i := len(created) - 1; i >= 0; i-- {
 				err = errors.Join(err, os.Remove(created[i]))
 			}
@@ -141,7 +156,11 @@ func (p Plan) apply() (err error) {
 			if e != nil || !bytes.Equal(prev, c.before) {
 				return fmt.Errorf("%s 在规划后已改变", c.Path)
 			}
-			return replaceFile(c.Path, c.content)
+			if err = replaceFile(c.Path, c.content); err != nil {
+				return err
+			}
+			updated = append(updated, c)
+			continue
 		}
 		if !errors.Is(e, fs.ErrNotExist) {
 			return fmt.Errorf("%s 在规划后已改变", c.Path)

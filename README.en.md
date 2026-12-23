@@ -62,7 +62,7 @@ go-start openapi
 go-start check
 ```
 
-The Gin router now has six business routes. The generated test exercises the application entry point and expects HTTP 501. The check flags the unfinished action. Replace the stub and the test using the [example implementation](testdata/mvc/users_disable_action.go) and [regression test](testdata/mvc/users_disable_action_test.go). Regenerate the contract and run `go-start openapi --check` in CI. The built-in exporter describes routes and path parameters. A project exporter in `cmd/openapi/main.go` takes precedence.
+The Gin router now has six business routes. The generated test exercises the application entry point and expects HTTP 501. The check flags the unfinished action. Keep the generated controller. Fill in the [DTO](testdata/mvc/dto/users_disable.go), [service](testdata/mvc/service/users_disable_action.go) and [regression test](testdata/mvc/users_disable_action_test.go). Generated routes use the deepest matching static Gin group and its middleware. On older projects, preview `go-start route sync --dry-run` to migrate root registrations. Review authorization before serving traffic. Regenerate the contract and run `go-start openapi --check` in CI. The built-in exporter describes routes and path parameters. A project exporter in `cmd/openapi/main.go` takes precedence.
 
 ```sh
 go-start make resource coupons --dry-run

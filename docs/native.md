@@ -14,29 +14,41 @@ go test ./...
 go-start check
 ```
 
-现在有 6 条业务路由。生成的测试从真实路由入口发送 POST 请求，断言 HTTP 501。此时 `check` 应报未完成。按下表替换示例中的两个文件，保留方法上的路由注释。使用其他模块名时同步修改 import。
+现在有 6 条业务路由。生成的测试从真实路由入口发送 POST 请求，断言 HTTP 501。此时 `check` 应报未完成。保留生成的 Controller 及路由注释，按下表补上 DTO、业务逻辑和测试。使用其他模块名时同步修改 import。
 
 | 生成位置 | 示例 |
 | --- | --- |
-| `internal/controller/users_disable_action.go` | [读取用户、修改状态并保存](../testdata/mvc/users_disable_action.go) |
+| `internal/controller/users_disable_action.go` | [生成器直接产出的 Controller](../testdata/mvc/users_disable_action.go) |
+| `internal/dto/users_disable.go` | [校验 ID，沿用原有用户响应字段](../testdata/mvc/dto/users_disable.go) |
+| `internal/service/users_disable_action.go` | [仅更新状态，返回业务数据](../testdata/mvc/service/users_disable_action.go) |
+| `internal/service/users_disable_test.go` | [验证并发修改邮箱、重复禁用和软删除](../testdata/mvc/service/users_disable_test.go) |
 | `cmd/server/users_disable_action_test.go` | [验证创建、禁用、回查、重复禁用和用户不存在](../testdata/mvc/users_disable_action_test.go) |
 
 ```sh
-go test -v ./cmd/server -run TestUsersDisableRoute
+go test -race ./cmd/server ./internal/service
 go-start check
 go-start openapi
 go-start openapi --check
 ```
 
-在实际业务中按需加入授权、并发更新保护和审计。这个例子只演示路由和状态变化。
+Controller 负责绑定参数、调用服务和统一响应。Service 返回业务数据及错误，Repository 只写入显式指定的列。HTTP 响应沿用用户详情的字段。对于没有返回数据的操作，也可以像模板的 Delete 一样只返回 error。
+
+新领域第一次生成会创建控制器构造函数与 Service。需要仓储时，在对应的构造函数中显式注入。后续生成保留手写的构造函数。普通接口默认生成一对请求和响应类型，业务方法初始返回未实现错误。新增资源仍需自行定义存储模型。
 
 ## 路由注册和接口文档
 
-- MVC 复用 `RegisterRoutes` 中的 Gin 引擎。首次写入会增加一次 `c.registerActions(r)` 调用。新接口直接注册到根引擎。路径前缀相同不会自动继承某个 Gin 分组的中间件，需要显式配置鉴权。
+- MVC 在 `RegisterRoutes` 里把现有 Gin 分组传给 `registerActions`。按完整路径段匹配最深的静态分组，复用该组的中间件。模板默认不启用鉴权。应在注册前调用 `users.Use(...)`，单独绑在旧接口上的中间件不会传递给其他接口。动态分组或同路径多套权限需要手动接入。[验证拒绝访问的测试](../testdata/mvc/guard_test.go)要求为用户组配置统一返回 403 的中间件。
+- 升级旧项目时先运行 `go-start route sync --dry-run`，确认变更后执行 `go-start route sync` 和 `go test ./...`。旧 Controller 方法会保留，检查权限并自行迁移旧业务实现。这里的 Disable 示例依赖新版 MVC 模板中的 UserPatch 和 UserResponse。
 - DDD 在 `cmd/userservice/command.go` 中显式注入 `handler.Actions{Users: appSvc}`。业务方法放在 `internal/server/handler`，测试放在 `cmd/userservice`。可在 `actions.go` 增加依赖并在入口传入。
 - `go-start route list` 读取官方模板中可静态识别的 Gin 分组和 DDD 注册语句，以及生成方法的路由注释。业务路径使用静态 POST，保留 GET /health。动态拼接、通配符和自定义注册函数超出扫描范围。旧版 `go-start create` 不使用这套接线。原生项目中如已有 `internal/httpapi/routes_gen.go`，需先人工迁移旧接口，确认请求与测试通过后再清理旧表。
 - 修改路由注释后执行 `go-start route sync`。不要手改 `actions_gen.go`。可用 `go-start check --base origin/main` 对比本地已有的基线。
 - `go-start openapi` 优先执行项目的 `cmd/openapi/main.go`。没有导出器时，通过 go-common/httpx 生成 OpenAPI 3.1，覆盖路由、健康检查和可识别的路径参数。详细的请求和响应结构由项目导出器描述。提交 `docs/openapi.json` 后，CI 可用 `go-start openapi --check` 比较内容，文件保持不变。
+
+## 使用团队自己的 MVC 模板
+
+将需要改动的文件从 [内置模板目录](../internal/iterate/stubs) 复制到业务项目的 `.go-start/stubs/` 并提交。可单独覆盖 `mvc_dto.go.tmpl`、`mvc_controller.go.tmpl` 和 `mvc_service.go.tmpl`。下一次执行 `make action` 或 `make resource` 就会使用新模板，已有文件保持原样。
+
+禁用用户示例中，`{{.Type}}` 为 User，`{{.Operation}}` 为 Disable，`{{.Action}}` 为 UsersDisable。`{{.Module}}` 是 go.mod 里的模块路径。保留 Controller 的路由注释、方法签名和生成文件路径。先运行 `--dry-run` 检查改动范围，写入后运行 `go test ./...` 验证编译及实际请求。
 
 ## 批量创建接口
 

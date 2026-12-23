@@ -1,27 +1,22 @@
 package controller
 
 import (
+	"example.org/shop/internal/dto"
 	"example.org/shop/pkg/httpx/response"
 	"github.com/gin-gonic/gin"
 )
 
 // go-start:route users POST /api/v1/users/disable
-func (c *Controller) UsersDisable(ctx *gin.Context) {
-	var req IDRequest
-	if ctx.ShouldBindJSON(&req) != nil {
-		response.BadRequest(ctx, "id required")
+func (ctrl *UserController) Disable(ctx *gin.Context) {
+	var req dto.UsersDisableRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(ctx, "参数错误")
 		return
 	}
-	svc := c.User.service.User
-	user, err := svc.GetByID(ctx.Request.Context(), req.ID)
+	resp, err := ctrl.service.Disable(ctx.Request.Context(), &req)
 	if err != nil {
 		writeUserError(ctx, err)
 		return
 	}
-	user.Status = 0
-	if err = svc.Update(ctx.Request.Context(), user); err != nil {
-		writeUserError(ctx, err)
-		return
-	}
-	response.Success(ctx, user)
+	response.Success(ctx, resp)
 }

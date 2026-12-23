@@ -1,0 +1,11 @@
+package service
+
+import (
+    "context"
+    "{{.Module}}/internal/dto"
+)
+
+func (s *{{.Type}}Service) {{.Operation}}(ctx context.Context, req *dto.{{.Action}}Request) (*dto.{{.Action}}Response, error) {
+    // TODO(go-start): implement the use case and return the public response.
+    return nil, pendingAction{}
+}

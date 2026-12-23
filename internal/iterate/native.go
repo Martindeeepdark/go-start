@@ -106,11 +106,18 @@ func (l layout) declared(file string, b []byte) ([]Route, error) {
 				want := "Actions"
 				if l.mvc {
 					want = "Controller"
+					if ok && fmt.Sprint(ptr.X) == mvcType(parts[2])+"Controller" {
+						want = fmt.Sprint(ptr.X)
+					}
 				}
 				if !ok || fmt.Sprint(ptr.X) != want || fn.Type.Results.NumFields() != 0 {
 					return nil, fmt.Errorf("%s 需要 *%s 的方法", file, want)
 				}
-				routes = append(routes, Route{parts[2], fn.Name.Name, parts[3], parts[4], file, bytes.Contains(b, []byte(pending)) || bytes.Contains(b, []byte("http.StatusNotImplemented"))})
+				action := fn.Name.Name
+				if l.mvc && want != "Controller" {
+					action = exported(parts[2]) + action
+				}
+				routes = append(routes, Route{parts[2], action, parts[3], parts[4], file, bytes.Contains(b, []byte(pending)) || bytes.Contains(b, []byte("http.StatusNotImplemented"))})
 			}
 			continue
 		}
@@ -129,9 +136,9 @@ func (l layout) declared(file string, b []byte) ([]Route, error) {
 			}
 			if a, ok := n.(*ast.AssignStmt); ok && len(a.Rhs) == 1 && len(a.Lhs) == 1 {
 				if call, ok := a.Rhs[0].(*ast.CallExpr); ok && len(call.Args) > 0 {
-					if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Group" {
+					if sel, args, ok := groupCall(call); ok && len(args) > 0 {
 						prefix, known := prefixes[fmt.Sprint(sel.X)]
-						v, ok := literal(call.Args[0])
+						v, ok := literal(args[0])
 						key := fmt.Sprint(a.Lhs[0])
 						_, dup := prefixes[key]
 						if !known || !ok || dup {
@@ -222,6 +229,25 @@ func (l layout) routes() ([]Route, error) {
 		if err != nil {
 			return nil, err
 		}
+		for i := range list {
+			if l.mvc && l.managed(list[i]) && !list[i].Pending {
+				typed, err := typedReceiver(b, mvcType(list[i].Group))
+				if err != nil {
+					return nil, err
+				}
+				if !typed {
+					continue
+				}
+				if _, err := read(dtoAction(path)); err != nil {
+					return nil, fmt.Errorf("缺少接口 DTO: %w", err)
+				}
+				svc, err := read(serviceAction(path))
+				if err != nil {
+					return nil, fmt.Errorf("缺少业务方法文件: %w", err)
+				}
+				list[i].Pending = bytes.Contains(svc, []byte(pending)) || bytes.Contains(svc, []byte("pendingAction{"))
+			}
+		}
 		routes = append(routes, list...)
 	}
 	return routes, l.validate(routes)
@@ -262,18 +288,13 @@ func (l layout) sync(plan Plan, routes []Route) (Plan, error) {
 	if fresh && len(actions) == 0 {
 		return plan, nil
 	}
-	var buf strings.Builder
 	if l.mvc {
-		buf.WriteString("package controller\nimport \"github.com/gin-gonic/gin\"\nfunc (c *Controller) registerActions(r *gin.Engine){\n")
-	} else {
-		buf.WriteString("package handler\nimport \"net/http\"\nfunc (h *Actions) Register(mux *http.ServeMux){\n")
+		return l.syncMVC(plan, actions)
 	}
+	var buf strings.Builder
+	buf.WriteString("package handler\nimport \"net/http\"\nfunc (h *Actions) Register(mux *http.ServeMux){\n")
 	for _, r := range actions {
-		if l.mvc {
-			fmt.Fprintf(&buf, "r.POST(%q,c.%s)\n", r.Path, r.Action)
-		} else {
-			fmt.Fprintf(&buf, "mux.HandleFunc(%q,h.%s)\n", r.pattern(), r.Action)
-		}
+		fmt.Fprintf(&buf, "mux.HandleFunc(%q,h.%s)\n", r.pattern(), r.Action)
 	}
 	buf.WriteString("}\n")
 	body, err := format.Source([]byte(buf.String()))
@@ -310,30 +331,21 @@ func (l layout) mount(src []byte) ([]byte, error) {
 	}
 	wanted := "newServer"
 	call := "srv.Register(&handler.Actions{Users: appSvc})"
-	if l.mvc {
-		wanted = "RegisterRoutes"
-		call = "c.registerActions(r)"
-	}
+
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || fn.Name.Name != wanted || fn.Body == nil {
 			continue
 		}
-		pos := fn.Body.Rbrace
-		if l.mvc {
-			if fn.Recv == nil || len(fn.Recv.List[0].Names) != 1 || fn.Recv.List[0].Names[0].Name != "c" || len(fn.Type.Params.List) != 1 || len(fn.Type.Params.List[0].Names) != 1 || fn.Type.Params.List[0].Names[0].Name != "r" {
-				continue
-			}
-		} else {
-			if len(fn.Body.List) == 0 {
-				continue
-			}
-			last, ok := fn.Body.List[len(fn.Body.List)-1].(*ast.ReturnStmt)
-			if !ok || len(last.Results) != 1 || fmt.Sprint(last.Results[0]) != "srv" || !bytes.Contains(src, []byte("appSvc :=")) {
-				continue
-			}
-			pos = last.Pos()
+
+		if len(fn.Body.List) == 0 {
+			continue
 		}
+		last, ok := fn.Body.List[len(fn.Body.List)-1].(*ast.ReturnStmt)
+		if !ok || len(last.Results) != 1 || fmt.Sprint(last.Results[0]) != "srv" || !bytes.Contains(src, []byte("appSvc :=")) {
+			continue
+		}
+		pos := last.Pos()
 		for _, stmt := range fn.Body.List {
 			expr, ok := stmt.(*ast.ExprStmt)
 			if !ok {
@@ -347,10 +359,7 @@ func (l layout) mount(src []byte) ([]byte, error) {
 			if !ok {
 				continue
 			}
-			if l.mvc && fmt.Sprint(sel.X) == "c" && sel.Sel.Name == "registerActions" && fmt.Sprint(invoke.Args[0]) == "r" {
-				return nil, nil
-			}
-			if !l.mvc && fmt.Sprint(sel.X) == "srv" && sel.Sel.Name == "Register" {
+			if fmt.Sprint(sel.X) == "srv" && sel.Sel.Name == "Register" {
 				arg := invoke.Args[0]
 				if bytes.Contains(src[fs.Position(arg.Pos()).Offset:fs.Position(arg.End()).Offset], []byte("&handler.Actions{")) {
 					return nil, nil
@@ -358,10 +367,7 @@ func (l layout) mount(src []byte) ([]byte, error) {
 			}
 		}
 		offset := fs.Position(pos).Offset
-		insert := "\t" + call + "\n"
-		if !l.mvc {
-			insert = call + "\n\t"
-		}
+		insert := call + "\n\t"
 		next := []byte(string(src[:offset]) + insert + string(src[offset:]))
 		if _, err := parser.ParseFile(token.NewFileSet(), l.entry, next, 0); err != nil {
 			return nil, err
@@ -449,17 +455,11 @@ func (l layout) actionFiles(mod string, r Route, test string, plan Plan) (Plan, 
 	group, path, name, file := r.Group, r.Path, r.Action, r.File
 	var src, setup string
 	if l.mvc {
-		src = fmt.Sprintf(`package controller
- import (
- "net/http"
- "github.com/gin-gonic/gin"
- )
- // go-start:route %s POST %s
- func (c *Controller) %s(ctx *gin.Context) {
- // TODO(go-start): implement
- ctx.JSON(http.StatusNotImplemented,gin.H{"code":20003,"message":"not implemented","data":nil})
- }
- `, group, path, name)
+		var err error
+		plan, src, err = mvcAction(plan, mod, r)
+		if err != nil {
+			return nil, err
+		}
 		setup = fmt.Sprintf("package main\nimport %q\nfunc Test%sRoute(t *testing.T){\n app:=newRouter(repository.NewMemory())\n", mod+"/internal/repository", name)
 	} else {
 		if _, e := read(l.dir + "/actions.go"); errors.Is(e, fs.ErrNotExist) && len(plan) == 0 {

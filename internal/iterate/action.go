@@ -30,6 +30,18 @@ var wildcard = regexp.MustCompile(`\{[^}]+\}`)
 // Teams can version their own handler, action and test stubs in a template
 // repository. Existing projects keep their own copy after go-start new.
 func renderStub(name string, r Route) ([]byte, error) {
+	example := wildcard.ReplaceAllString(strings.TrimSuffix(r.Path, "{$}"), "42")
+	mod, err := modulePath()
+	if err != nil {
+		return nil, err
+	}
+	return renderProjectStub(name, struct {
+		Route
+		Pattern, Example, Module string
+	}{r, r.pattern(), example, mod})
+}
+
+func renderProjectStub(name string, data any) ([]byte, error) {
 	file := "stubs/" + name + ".go.tmpl"
 	b, err := read(".go-start/" + file)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -42,16 +54,8 @@ func renderStub(name string, r Route) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	example := wildcard.ReplaceAllString(strings.TrimSuffix(r.Path, "{$}"), "42")
-	mod, err := modulePath()
-	if err != nil {
-		return nil, err
-	}
 	var out bytes.Buffer
-	err = t.Execute(&out, struct {
-		Route
-		Pattern, Example, Module string
-	}{r, r.pattern(), example, mod})
+	err = t.Execute(&out, data)
 	return out.Bytes(), err
 }
 
