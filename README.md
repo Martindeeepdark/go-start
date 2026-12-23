@@ -68,7 +68,7 @@ go-start openapi
 go-start check
 ```
 
-路由从 5 条增加到 6 条。测试会通过项目入口请求新接口，确认它已注册并返回 501。最后的检查会报告未完成的业务逻辑。参考[禁用用户的实现](testdata/mvc/users_disable_action.go)和[回归测试](testdata/mvc/users_disable_action_test.go)完成这两个文件，再导出文档并检查。
+路由从 5 条增加到 6 条。测试会通过项目入口请求新接口，确认它已注册并返回 501。最后的检查会报告未完成的业务逻辑。生成的 UserController 直接调用 UserService。参照[请求响应类型](testdata/mvc/dto/users_disable.go)、[业务实现](testdata/mvc/service/users_disable_action.go)和[入口测试](testdata/mvc/users_disable_action_test.go)完成示例，再导出文档并检查。
 
 ```sh
 go-start make resource coupons --dry-run

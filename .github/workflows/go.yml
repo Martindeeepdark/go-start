@@ -61,6 +61,28 @@ jobs:
 
   scaffold-smoke:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: demo
+          POSTGRES_PASSWORD: demo
+          POSTGRES_DB: demo
+        ports: ['15432:5432']
+        options: >-
+          --health-cmd "pg_isready -U demo"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: demo
+          MYSQL_USER: demo
+          MYSQL_PASSWORD: demo
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+        ports: ['13306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost"
+          --health-interval 5s --health-timeout 5s --health-retries 30
     permissions:
       contents: read
     steps:
@@ -73,7 +95,8 @@ jobs:
       - name: Build the CLI and exercise minimal, DDD and MVC
         env:
           DDD_SHA: 66a2313a2fad5b9e5bba552bf4836672da954735
-          MVC_SHA: fd070c5b2d685e9f480a4932650c72031fffc8a0
+          MVC_SHA: b760d249ccaf1d3fc5fcb52e578dcba1d713c360
+          BUILD_SHA: fd070c5b2d685e9f480a4932650c72031fffc8a0
         run: |
           set -o pipefail
           go build -o "$RUNNER_TEMP/go-start" ./cmd/go-start
@@ -136,15 +159,27 @@ jobs:
             trap 'kill -- -"$pid" 2>/dev/null || true' EXIT
             curl --retry 60 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/health | jq -e '.status=="ok"'
             curl -fsS -H 'Content-Type: application/json' -d '{"username":"alex","email":"alex@example.org"}' http://127.0.0.1:8080/api/v1/users/create | jq -e '.code==0 and .data.id==1 and .data.username=="alex"'
-            test "$(curl -sS -o response.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/users/disable)" = 501
+            test "$(curl -sS -o response.json -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8080/api/v1/users/disable)" = 501
             jq -e '.code == 20003' response.json
           )
           (
             cd shop
-            cp "$GITHUB_WORKSPACE/testdata/mvc/users_disable_action.go" internal/controller/
+            cmp "$GITHUB_WORKSPACE/testdata/mvc/users_disable_action.go" internal/controller/users_disable_action.go
+            cp "$GITHUB_WORKSPACE"/testdata/mvc/dto/*.go internal/dto/
+            cp "$GITHUB_WORKSPACE"/testdata/mvc/service/*.go internal/service/
             cp "$GITHUB_WORKSPACE/testdata/mvc/users_disable_action_test.go" cmd/server/
             go-start check
             go test -v ./cmd/server -run TestUsersDisableRoute
+            GO_START_EPHEMERAL_DB=1 go test -race -v ./internal/service -run TestDisableKeepsConcurrentEdits
+            (
+              cp internal/controller/controller.go "$RUNNER_TEMP/controller.original"
+              sed -i '/users := v1.Group("\/users")/a\        users.Use(func(ctx *gin.Context) { ctx.AbortWithStatus(403) })' internal/controller/controller.go
+              cp "$GITHUB_WORKSPACE/testdata/mvc/guard_test.go" cmd/server/
+              go-start check
+              go test -v ./cmd/server -run TestGroupGuard
+              mv "$RUNNER_TEMP/controller.original" internal/controller/controller.go
+              rm cmd/server/guard_test.go
+            )
             if go-start make resource conflict --prefix /api/v1/users; then exit 1; fi
             test ! -e internal/controller/conflict_create_action.go
             go-start make resource coupons
@@ -165,7 +200,7 @@ jobs:
           )
           ./go-start create mvc-demo --module example.org/mvc-demo
           cd mvc-demo
-          grep -F "go-start-layout-mvc/.github/workflows/build.yml@$MVC_SHA" .github/workflows/build.yml
+          grep -F "go-start-layout-mvc/.github/workflows/build.yml@$BUILD_SHA" .github/workflows/build.yml
           go mod tidy
           go test ./...
           go build ./...

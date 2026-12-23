@@ -52,18 +52,18 @@ func TestNativeIteration(t *testing.T) {
 				t.Fatal("collision")
 			}
 			before := content(t, l.entry)
-			preview, err := Run(true, func() (Plan, error) { return Action("users/disable", "POST", "/users/disable") })
+			preview, err := Run(true, func() (Plan, error) { return Action("users/disable", "POST", "/api/v1/users/disable") })
 			if err != nil || len(preview) == 0 || before != content(t, l.entry) {
 				t.Fatal(preview, err)
 			}
 			if _, err = os.Stat(l.index()); !os.IsNotExist(err) {
 				t.Fatal("preview created index")
 			}
-			apply(t)(Action("users/disable", "POST", "/users/disable"))
+			apply(t)(Action("users/disable", "POST", "/api/v1/users/disable"))
 			if _, err = os.Stat(apiDir); !os.IsNotExist(err) {
 				t.Fatal("parallel HTTP router created")
 			}
-			if p, e := Action("users/disable", "POST", "/users/disable"); e != nil || len(p) != 0 {
+			if p, e := Action("users/disable", "POST", "/api/v1/users/disable"); e != nil || len(p) != 0 {
 				t.Fatal(p, e)
 			}
 			if report := Check(""); len(report.Routes) != 2 || len(report.Issues) != 1 {
@@ -90,9 +90,9 @@ func TestNativeIteration(t *testing.T) {
 			command(t, "git", "add", ".")
 			command(t, "git", "-c", "user.name=test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false", "commit", "-qm", "baseline")
 			file := l.dir + "/users_disable_action.go"
-			write(t, file, strings.Replace(content(t, file), "/users/disable", "/users/ban", 1))
+			write(t, file, strings.Replace(content(t, file), "/api/v1/users/disable", "/api/v1/users/ban", 1))
 			apply(t)(Sync())
-			if !strings.Contains(strings.Join(Check("HEAD").Issues, " "), "POST /users/disable") {
+			if !strings.Contains(strings.Join(Check("HEAD").Issues, " "), "POST /api/v1/users/disable") {
 				t.Fatal("removed route not found")
 			}
 			write(t, l.index(), content(t, l.index())+"// edited\n")
@@ -138,5 +138,51 @@ func TestCommonGeneration(t *testing.T) {
 	write(t, "go.mod", orig+"require "+common+" v0.1.0\n")
 	if _, err := MakeEvent("users/created"); err == nil {
 		t.Fatal("old dependency silently upgraded")
+	}
+}
+
+func TestMVCGroupsAndServices(t *testing.T) {
+	nativeProject(t, ginLayout)
+	entry := ginLayout.entry
+	original := content(t, entry)
+	write(t, entry, strings.Replace(original, "users:=v.Group(\"/users\")", "users:=v.Group(\"/users\").Use(auth)", 1))
+	if _, err := Action("users/disable", "POST", "/api/v1/outside"); err == nil {
+		t.Fatal("escaped users middleware")
+	}
+	apply(t)(Action("users/disable", "POST", "/api/v1/users/disable"))
+	if !strings.Contains(content(t, entry), "c.registerActions(users)") || !strings.Contains(content(t, ginLayout.index()), `r.POST("/disable", c.User.Disable)`) {
+		t.Fatal(content(t, entry), content(t, ginLayout.index()))
+	}
+	if !strings.Contains(content(t, "internal/controller/users_disable_action.go"), "ctrl.service.Disable(") || !strings.Contains(content(t, "internal/service/users_disable_action.go"), "*dto.UsersDisableResponse") {
+		t.Fatal("typed service")
+	}
+	if _, err := Action("users/disable", "POST", "/api/v1/users/again"); err == nil {
+		t.Fatal("duplicate method")
+	}
+	write(t, entry, strings.Replace(original, "users.POST", "other:=v.Group(\"/users\"); users.POST", 1))
+	if _, err := Sync(); err == nil {
+		t.Fatal("ambiguous groups accepted")
+	}
+	write(t, entry, strings.Replace(original, "users.POST", "if ok { x:=users.Group(\"/disabled\");_ = x };users.POST", 1))
+	if _, err := Sync(); err == nil {
+		t.Fatal("conditional group accepted")
+	}
+}
+func TestUpgradeRootRegistration(t *testing.T) {
+	nativeProject(t, ginLayout)
+	entry := ginLayout.entry
+	src := content(t, entry)
+	write(t, entry, src[:strings.LastIndex(src, "}")]+" c.registerActions(r)\n}\n")
+	write(t, ginLayout.index(), string(signed([]byte("package controller\n"))))
+	write(t, "internal/controller/users_disable_action.go", `package controller
+// go-start:route users POST /api/v1/users/disable
+func(c *Controller) UsersDisable(ctx *gin.Context){}
+`)
+	apply(t)(Sync())
+	if strings.Count(content(t, entry), "c.registerActions(r)") != 1 || !strings.Contains(content(t, ginLayout.index()), `r.POST("/disable", c.UsersDisable)`) {
+		t.Fatal(content(t, entry), content(t, ginLayout.index()))
+	}
+	if p, e := Sync(); e != nil || len(p) != 0 {
+		t.Fatal(p, e)
 	}
 }
