@@ -46,6 +46,9 @@ jobs:
           exit 1
         fi
 
+    - name: Install Kustomize for deployment tests
+      run: go install sigs.k8s.io/kustomize/kustomize/v5@v5.7.1
+
     - name: Run tests
       run: go test -v -race -coverprofile=coverage.out -covermode=atomic ./...
 
@@ -69,7 +72,7 @@ jobs:
           go-version: '1.25'
       - name: Generate and build both project layouts
         env:
-          TEMPLATE_SHA: df8e2d562351823863bd90a73dba1c09c976826a
+          TEMPLATE_SHA: 6ee30a6ee4c4a5a0344f3f534b6cda92f2e57354
         run: |
           go build -o "$RUNNER_TEMP/go-start" ./cmd/go-start
           cd "$RUNNER_TEMP"
@@ -153,7 +156,7 @@ jobs:
 
   # Job 3: 发布 Release
   release:
-    needs: build
+    needs: [build, scaffold-smoke]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
