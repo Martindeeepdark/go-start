@@ -27,7 +27,7 @@ func main() {
 	rootCmd.AddCommand(newCreateCmd())
 	rootCmd.AddCommand(newGenCmd())
 	rootCmd.AddCommand(newOpenAPICmd())
-	rootCmd.AddCommand(newDoctorCmd())
+	rootCmd.AddCommand(newDoctorCmd(), newDeployCmd())
 	rootCmd.AddCommand(newVersionCmd())
 
 	if err := rootCmd.Execute(); err != nil {

@@ -7,6 +7,19 @@ go build -o bin/go-start ./cmd/go-start
 export PATH="$PWD/bin:$PATH"
 ```
 
+## 接入部署仓
+
+业务仓与包含 templates/service 的部署仓放在同级目录，或设置 GO_START_DEPLOY_DIR。模板、镜像仓地址及环境规则由独立部署仓管理。
+
+```bash
+go-start deploy init --project shop --service orders --ingress --dry-run
+go-start deploy init --project shop --service orders --ingress
+go-start deploy doctor
+go-start deploy pr --dry-run
+```
+
+详见[部署接入、模板格式与远端检查](docs/deploy.md)。
+
 ## 已有项目
 
 在服务的 go.mod 所在目录执行，无需先运行 new。
