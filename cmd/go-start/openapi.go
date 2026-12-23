@@ -3,14 +3,14 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"github.com/Martindeeepdark/go-common/httpx"
-	"github.com/Martindeeepdark/go-start/internal/iterate"
-	"github.com/danielgtaylor/huma/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"github.com/Martindeeepdark/go-common/httpx"
+	"github.com/Martindeeepdark/go-start/internal/iterate"
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -30,19 +30,27 @@ func newOpenAPICmd() *cobra.Command {
 			} else if err != nil {
 				return err
 			}
-			gen := exec.CommandContext(cmd.Context(), "go", "run", "./cmd/openapi", "-out", outPath)
+			dest := outPath
+			if checkOnly {
+				dir, err := os.MkdirTemp("", "go-start-contract-*")
+				if err != nil {
+					return err
+				}
+				defer os.RemoveAll(dir)
+				dest = filepath.Join(dir, "openapi.json")
+			}
+			gen := exec.CommandContext(cmd.Context(), "go", "run", "./cmd/openapi", "-out", dest)
 			gen.Stdout = cmd.OutOrStdout()
 			gen.Stderr = cmd.ErrOrStderr()
 			if err := gen.Run(); err != nil {
 				return fmt.Errorf("导出 OpenAPI 文档失败: %w", err)
 			}
 			if checkOnly {
-				diff := exec.CommandContext(cmd.Context(), "git", "diff", "--exit-code", outPath)
-				diff.Stdout = cmd.OutOrStdout()
-				diff.Stderr = cmd.ErrOrStderr()
-				if err := diff.Run(); err != nil {
-					return fmt.Errorf("检测到 %s 存在未提交漂移，请重新生成并提交", outPath)
+				got, err := os.ReadFile(dest)
+				if err != nil {
+					return err
 				}
+				return compareContract(outPath, got)
 			}
 			return nil
 		},
@@ -92,14 +100,18 @@ func exportRoutes(path string, check bool) error {
 		if err != nil {
 			return err
 		}
-		old, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(old, append(data, '\n')) {
-			return fmt.Errorf("%s 与当前路由不一致，请运行 go-start openapi", path)
-		}
-		return nil
+		return compareContract(path, append(data, '\n'))
 	}
 	return srv.WriteOpenAPIFile(path)
+}
+
+func compareContract(path string, data []byte) error {
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(old, data) {
+		return fmt.Errorf("%s 与当前路由不一致，请运行 go-start openapi", path)
+	}
+	return nil
 }

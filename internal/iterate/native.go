@@ -10,6 +10,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -53,8 +54,14 @@ func detectLayout() (*layout, error) {
 		}
 		return &l, nil
 	}
+	for _, l := range []layout{ginLayout, dddLayout} {
+		if _, e := read(l.index()); e == nil {
+			return nil, fmt.Errorf("找不到 %s 对应的服务入口，拒绝另建路由表", l.index())
+		}
+	}
 	return nil, nil
 }
+
 func (l layout) index() string        { return l.dir + "/actions_gen.go" }
 func (l layout) managed(r Route) bool { return strings.HasSuffix(r.File, "_action.go") }
 func (l layout) testPath(file string) string {
@@ -83,7 +90,7 @@ func (l layout) declared(file string, b []byte) ([]Route, error) {
 		if !ok || fn.Body == nil || fn.Recv == nil {
 			continue
 		}
-		if strings.HasSuffix(file, "_action.go") {
+		if strings.HasSuffix(file, "_action.go") && bytes.Contains(b, []byte(directive)) {
 			if fn.Doc == nil {
 				continue
 			}
@@ -94,6 +101,14 @@ func (l layout) declared(file string, b []byte) ([]Route, error) {
 				parts := strings.Fields(c.Text)
 				if len(parts) != 5 || parts[1] != "go-start:route" || !nameRE.MatchString(parts[2]) || !fn.Name.IsExported() {
 					return nil, fmt.Errorf("%s 路由注释格式错误", file)
+				}
+				ptr, ok := fn.Recv.List[0].Type.(*ast.StarExpr)
+				want := "Actions"
+				if l.mvc {
+					want = "Controller"
+				}
+				if !ok || fmt.Sprint(ptr.X) != want || fn.Type.Results.NumFields() != 0 {
+					return nil, fmt.Errorf("%s 需要 *%s 的方法", file, want)
 				}
 				routes = append(routes, Route{parts[2], fn.Name.Name, parts[3], parts[4], file, bytes.Contains(b, []byte(pending)) || bytes.Contains(b, []byte("http.StatusNotImplemented"))})
 			}
@@ -137,6 +152,16 @@ func (l layout) declared(file string, b []byte) ([]Route, error) {
 			}
 			prefix, known := prefixes[fmt.Sprint(sel.X)]
 			method := sel.Sel.Name
+			if l.mvc && known {
+				switch method {
+				case "GET", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "Any", "Handle":
+					v, ok := literal(call.Args[0])
+					if method != "GET" || !ok || prefix != "" || v != "/health" {
+						scanErr = fmt.Errorf("%s 业务路由只允许 POST", file)
+					}
+					return false
+				}
+			}
 			if !known || !(l.mvc && method == "POST" || !l.mvc && method == "HandleFunc") {
 				return true
 			}
@@ -172,7 +197,7 @@ func (l layout) declared(file string, b []byte) ([]Route, error) {
 			return nil, scanErr
 		}
 	}
-	if strings.HasSuffix(file, "_action.go") && len(routes) != 1 {
+	if strings.HasSuffix(file, "_action.go") && (bytes.Contains(b, []byte(directive)) || bytes.Contains(b, []byte(pending))) && len(routes) != 1 {
 		return nil, fmt.Errorf("%s 需要一条 go-start:route 声明", file)
 	}
 	return routes, nil
@@ -205,7 +230,7 @@ func (l layout) routes() ([]Route, error) {
 func (l layout) validate(routes []Route) error {
 	seen := map[string]bool{}
 	for _, r := range routes {
-		if r.Path == "/health" || strings.ContainsAny(r.Path, "{}:*%") || strings.Contains(r.Path, "//") || strings.Contains(r.Path, "/../") || strings.Contains(r.Path, "/./") || strings.HasSuffix(r.Path, "/") {
+		if r.Path == "/health" || strings.ContainsAny(r.Path, "{}:*%") || path.Clean(r.Path) != r.Path || strings.HasSuffix(r.Path, "/") {
 			return fmt.Errorf("%s 原生模板仅支持无通配符的静态业务路径，/health 已保留", r.Path)
 		}
 		if l.managed(r) {
@@ -284,7 +309,7 @@ func (l layout) mount(src []byte) ([]byte, error) {
 		return nil, err
 	}
 	wanted := "newServer"
-	call := "srv.Register(&handler.Actions{Users:appSvc})"
+	call := "srv.Register(&handler.Actions{Users: appSvc})"
 	if l.mvc {
 		wanted = "RegisterRoutes"
 		call = "c.registerActions(r)"
@@ -333,7 +358,15 @@ func (l layout) mount(src []byte) ([]byte, error) {
 			}
 		}
 		offset := fs.Position(pos).Offset
-		return format.Source([]byte(string(src[:offset]) + call + "\n" + string(src[offset:])))
+		insert := "\t" + call + "\n"
+		if !l.mvc {
+			insert = call + "\n\t"
+		}
+		next := []byte(string(src[:offset]) + insert + string(src[offset:]))
+		if _, err := parser.ParseFile(token.NewFileSet(), l.entry, next, 0); err != nil {
+			return nil, err
+		}
+		return next, nil
 	}
 	return nil, fmt.Errorf("%s 的装配入口已自定义，无法安全挂载", l.entry)
 }
@@ -363,7 +396,57 @@ func (l layout) action(group, slug, method, path string) (Plan, error) {
 	if err := l.validate(routes); err != nil {
 		return nil, err
 	}
+	plan, err := l.actionFiles(mod, r, test, nil)
+	if err != nil {
+		return nil, err
+	}
+	return l.sync(plan, routes)
+}
+
+// Resource plans all HTTP entry points together. One collision rejects the whole set.
+func Resource(group, prefix string) (Plan, error) {
+	if !nameRE.MatchString(group) || token.IsKeyword(group) {
+		return nil, fmt.Errorf("资源名使用小写蛇形命名")
+	}
+	l, err := detectLayout()
+	if err != nil {
+		return nil, err
+	}
+	if l == nil {
+		return nil, fmt.Errorf("make resource 需要原生 MVC 或 DDD 模板，其他项目请使用 make action")
+	}
+	if prefix == "" {
+		prefix = "/" + group
+		if l.mvc {
+			prefix = "/api/v1" + prefix
+		}
+	}
+	mod, err := modulePath()
+	if err != nil {
+		return nil, err
+	}
+	routes, err := l.routes()
+	if err != nil {
+		return nil, err
+	}
 	plan := Plan{}
+	for _, slug := range []string{"create", "detail", "list", "update", "delete"} {
+		file := l.dir + "/" + group + "_" + slug + "_action.go"
+		r := Route{group, exported(group) + exported(slug), "POST", prefix + "/" + slug, file, true}
+		routes = append(routes, r)
+		if err = l.validate(routes); err != nil {
+			return nil, err
+		}
+		plan, err = l.actionFiles(mod, r, l.testPath(file), plan)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return l.sync(plan, routes)
+}
+
+func (l layout) actionFiles(mod string, r Route, test string, plan Plan) (Plan, error) {
+	group, path, name, file := r.Group, r.Path, r.Action, r.File
 	var src, setup string
 	if l.mvc {
 		src = fmt.Sprintf(`package controller
@@ -379,12 +462,12 @@ func (l layout) action(group, slug, method, path string) (Plan, error) {
  `, group, path, name)
 		setup = fmt.Sprintf("package main\nimport %q\nfunc Test%sRoute(t *testing.T){\n app:=newRouter(repository.NewMemory())\n", mod+"/internal/repository", name)
 	} else {
-		if _, e := read(l.dir + "/actions.go"); errors.Is(e, fs.ErrNotExist) {
+		if _, e := read(l.dir + "/actions.go"); errors.Is(e, fs.ErrNotExist) && len(plan) == 0 {
 			b := fmt.Sprintf("package handler\nimport application %q\ntype Actions struct{ Users *application.AppService }\n", mod+"/internal/application/user")
 			if e := plan.create(l.dir+"/actions.go", []byte(b)); e != nil {
 				return nil, e
 			}
-		} else if e != nil {
+		} else if e != nil && !errors.Is(e, fs.ErrNotExist) {
 			return nil, e
 		}
 		src = fmt.Sprintf(`package handler
@@ -414,5 +497,5 @@ func (l layout) action(group, slug, method, path string) (Plan, error) {
 	if err := plan.create(test, []byte(setup)); err != nil {
 		return nil, err
 	}
-	return l.sync(plan, routes)
+	return plan, nil
 }

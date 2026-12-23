@@ -135,7 +135,7 @@ func jobTypes() (map[string]string, []string, error) {
 				return nil, nil, fmt.Errorf("无效或重复的任务声明 %s", path)
 			}
 			found[id] = path
-			if bytes.Contains(b, []byte(pending)) {
+			if bytes.Contains(b, []byte(pending)) || bytes.Contains(b, []byte(`errors.New("job not implemented")`)) {
 				pendingFiles = append(pendingFiles, path)
 			}
 		}

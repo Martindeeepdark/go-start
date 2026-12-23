@@ -141,13 +141,24 @@ jobs:
           )
           (
             cd shop
+            cp "$GITHUB_WORKSPACE/testdata/mvc/users_disable_action.go" internal/controller/
+            cp "$GITHUB_WORKSPACE/testdata/mvc/users_disable_action_test.go" cmd/server/
+            go-start check
+            go test -v ./cmd/server -run TestUsersDisableRoute
+            if go-start make resource conflict --prefix /api/v1/users; then exit 1; fi
+            test ! -e internal/controller/conflict_create_action.go
+            go-start make resource coupons
+            go-start route list --json | jq -e 'length == 11'
             go-start make job users/notify
             go-start make job orders/expire
             go-start make event users/disabled
             go-start make error users/already_disabled --code 1001002 --message "用户已禁用"
             go mod tidy
             go mod verify
+            if go-start check --json >pending.json; then exit 1; fi
+            jq -e '.issues|length==7' pending.json
             go test -v ./internal/jobs ./internal/events
+            go test -tags=nootel ./internal/jobs
             go test ./...
             go build ./cmd/worker
             go list -m github.com/Martindeeepdark/go-common | grep -F v0.2.1

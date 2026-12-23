@@ -121,6 +121,12 @@ func Run(dry bool, build func() (Plan, error)) (Plan, error) {
 }
 
 func (p Plan) apply() (err error) {
+	// All creates are reversible. A single compare-and-swap must be the final change.
+	for i, c := range p {
+		if c.Action == "update" && i != len(p)-1 {
+			return fmt.Errorf("更新 %s 必须是最后一步", c.Path)
+		}
+	}
 	var created []string
 	defer func() {
 		if err != nil {

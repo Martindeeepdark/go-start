@@ -50,7 +50,7 @@ func newMakeCmd() *cobra.Command {
 	action.Example = "  go-start make action orders/show --path '/orders/{id}'"
 	// 业务路由只允许 POST：method 缺省即 POST，传其他值在写入前报错。
 	action.Flags().StringVar(&method, "method", "POST", "HTTP 方法，业务路由只允许 POST")
-	action.Flags().StringVar(&path, "path", "", "Go 1.22+ ServeMux 路径")
+	action.Flags().StringVar(&path, "path", "", "MVC 和 DDD 使用静态路径，标准库模板支持 Go 1.22+ 路径参数")
 	_ = action.MarkFlagRequired("path")
 	migration := changeCmd("migration <名称>", "按数据源新建 up/down SQL 文件", 1, func(args []string) (iterate.Plan, error) {
 		return iterate.MakeMigration(source, args[0])
@@ -71,7 +71,10 @@ func newMakeCmd() *cobra.Command {
 	_ = business.MarkFlagRequired("message")
 	job := changeCmd("job <领域/动作>", "生成 go-common 队列任务、注册表与 Redis Worker", 1, func(args []string) (iterate.Plan, error) { return iterate.MakeJob(args[0]) })
 	event := changeCmd("event <领域/事件>", "生成 go-common 进程内事件、订阅入口和测试", 1, func(args []string) (iterate.Plan, error) { return iterate.MakeEvent(args[0]) })
-	c.AddCommand(action, migration, recipe, response, business, job, event)
+	var prefix string
+	resource := changeCmd("resource <资源名>", "一次生成增删改查、列表五个路由和入口测试，业务逻辑待填", 1, func(args []string) (iterate.Plan, error) { return iterate.Resource(args[0], prefix) })
+	resource.Flags().StringVar(&prefix, "prefix", "", "静态路径前缀，默认 MVC 为 /api/v1/<资源名>，DDD 为 /<资源名>")
+	c.AddCommand(action, migration, recipe, response, business, job, event, resource)
 	return c
 }
 
