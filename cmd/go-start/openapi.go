@@ -10,6 +10,7 @@ import (
 
 	"github.com/Martindeeepdark/go-common/httpx"
 	"github.com/Martindeeepdark/go-start/internal/iterate"
+	"github.com/Martindeeepdark/go-start/internal/openapi"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/spf13/cobra"
 )
@@ -20,7 +21,7 @@ func newOpenAPICmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "openapi",
-		Short: "基于 go-common/httpx 导出项目的 OpenAPI 3.1 文档",
+		Short: "导出 OpenAPI 3.1 路由及可识别的 MVC 请求和响应结构",
 		Example: `  go-start openapi
   go-start openapi --out docs/openapi.json --check`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -57,7 +58,7 @@ func newOpenAPICmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&outPath, "out", "o", "docs/openapi.json", "OpenAPI 输出文件路径")
-	cmd.Flags().BoolVar(&checkOnly, "check", false, "检查契约是否与生成结果一致")
+	cmd.Flags().BoolVar(&checkOnly, "check", false, "检查路由及可识别的 DTO 是否与已有契约一致，不写入文件")
 	return cmd
 }
 
@@ -95,6 +96,9 @@ func exportRoutes(path string, check bool) error {
 		op.Path = strings.Join(parts, "/")
 		api.AddOperation(op)
 	}
+	if err := openapi.AddMVC(api, routes); err != nil {
+		return err
+	}
 	if check {
 		data, err := srv.OpenAPIJSON()
 		if err != nil {
@@ -111,7 +115,7 @@ func compareContract(path string, data []byte) error {
 		return err
 	}
 	if !bytes.Equal(old, data) {
-		return fmt.Errorf("%s 与当前路由不一致，请运行 go-start openapi", path)
+		return fmt.Errorf("%s 与当前接口契约不一致，请运行 go-start openapi", path)
 	}
 	return nil
 }

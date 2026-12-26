@@ -36,6 +36,8 @@ type Route struct {
 	Path    string `json:"path"`
 	File    string `json:"file"`
 	Pending bool   `json:"pending"`
+
+	mvcHandler string // Resolved controller method, for offline contract export.
 }
 
 func (r Route) pattern() string { return r.Method + " " + r.Path }
@@ -103,7 +105,7 @@ func scanFile(path, group string, b []byte) ([]Route, error) {
 			if !ok || fmt.Sprint(ptr.X) != "Handler" || fn.Type.Params.NumFields() != 2 || fn.Type.Results.NumFields() != 0 {
 				return nil, fmt.Errorf("%s: 需要 func (*Handler) %s(http.ResponseWriter, *http.Request)", path, fn.Name)
 			}
-			routes = append(routes, Route{group, fn.Name.Name, parts[2], parts[3], path, bytes.Contains(b, []byte(pending)) || bytes.Contains(b, []byte("http.StatusNotImplemented")) || bytes.Contains(b, []byte("response.CodeNotImplemented"))})
+			routes = append(routes, Route{Group: group, Action: fn.Name.Name, Method: parts[2], Path: parts[3], File: path, Pending: bytes.Contains(b, []byte(pending)) || bytes.Contains(b, []byte("http.StatusNotImplemented")) || bytes.Contains(b, []byte("response.CodeNotImplemented"))})
 		}
 	}
 	if len(routes) != bytes.Count(b, []byte(directive)) {

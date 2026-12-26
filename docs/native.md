@@ -42,7 +42,24 @@ Controller 负责绑定参数、调用服务和统一响应。Service 返回业�
 - DDD 在 `cmd/userservice/command.go` 中显式注入 `handler.Actions{Users: appSvc}`。业务方法放在 `internal/server/handler`，测试放在 `cmd/userservice`。可在 `actions.go` 增加依赖并在入口传入。
 - `go-start route list` 读取官方模板中可静态识别的 Gin 分组和 DDD 注册语句，以及生成方法的路由注释。业务路径使用静态 POST，保留 GET /health。动态拼接、通配符和自定义注册函数超出扫描范围。旧版 `go-start create` 不使用这套接线。原生项目中如已有 `internal/httpapi/routes_gen.go`，需先人工迁移旧接口，确认请求与测试通过后再清理旧表。
 - 修改路由注释后执行 `go-start route sync`。不要手改 `actions_gen.go`。可用 `go-start check --base origin/main` 对比本地已有的基线。
-- `go-start openapi` 优先执行项目的 `cmd/openapi/main.go`。没有导出器时，通过 go-common/httpx 生成 OpenAPI 3.1，覆盖路由、健康检查和可识别的路径参数。详细的请求和响应结构由项目导出器描述。提交 `docs/openapi.json` 后，CI 可用 `go-start openapi --check` 比较内容，文件保持不变。
+- `go-start openapi` 优先执行项目的 `cmd/openapi/main.go`。没有导出器时，通过 go-common/httpx 生成 OpenAPI 3.1，覆盖路由、健康检查和可识别的路径参数。原生 MVC 项目还会导出可识别的 JSON 请求和响应。提交 `docs/openapi.json` 后，CI 可用 `go-start openapi --check` 比较内容，文件保持不变。
+
+## 检查 MVC 接口契约
+
+在项目根目录执行 `go-start openapi`，将 `docs/openapi.json` 提交到 Git。CI 运行 `go-start openapi --check` 时会重新计算契约，只比较内容。首次从旧版升级时需重新导出一次。
+
+以禁用用户为例，Controller 把 JSON 绑定到 `dto.UsersDisableRequest`，并将 `UserService.Disable` 的结果交给 `response.Success`。导出器据此找到 `dto.UsersDisableResponse`，沿着类型别名解析到 `dto.UserResponse`。把请求的 `json:"id"` 改成 `json:"user_id"`，或从响应删去字段，即使路径不变，检查也会失败。确认兼容性后再更新契约。
+
+| 场景 | 导出内容 |
+| --- | --- |
+| 待实现的接口 | 请求体、参数错误和 HTTP 501 |
+| 已实现的接口 | HTTP 200 的两种响应，成功时 code 为 0 且 data 使用 Service 返回类型，业务错误时 code 为正且 data 为 null |
+| 显式调用 `response.Success(ctx, nil)` | 成功响应的 data 为 null |
+| 手写转换、多种成功分支或未识别的绑定方式 | 保留路由，省略无法确认的结构 |
+
+内置导出器只读取源码，不启动应用、不下载依赖。支持本地 DTO、别名、指针、数组、切片、Map 和 `time.Time`，跳过未导出字段及 `json:"-"`。请求的 `binding:"required"` 决定字段是否必填，完整校验规则保存在 `x-gin-binding`。响应使用 JSON 标签中的 `omitempty` 和 `omitzero` 判断字段是否可能省略。外部类型保留 `x-go-type`，具体编码由项目定义。
+
+请在项目中使用独立导出器处理自定义 JSON 序列化、匿名嵌入字段和按构建标签切换类型的情况。无法解析的本地类型、重名字段或匿名嵌入会阻止导出，原契约保持不变。自定义导出器通过 `go run ./cmd/openapi` 执行，只在可信项目中使用。
 
 ## 使用团队自己的 MVC 模板
 
