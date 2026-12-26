@@ -70,6 +70,8 @@ go-start check
 
 路由从 5 条增加到 6 条。测试会通过项目入口请求新接口，确认它已注册并返回 501。最后的检查会报告未完成的业务逻辑。生成的 UserController 直接调用 UserService。参照[请求响应类型](testdata/mvc/dto/users_disable.go)、[业务实现](testdata/mvc/service/users_disable_action.go)和[入口测试](testdata/mvc/users_disable_action_test.go)完成示例，再导出文档并检查。
 
+在原生 MVC 项目中，`go-start openapi` 会从 Controller 和 Service 读取请求及响应 DTO。提交 `docs/openapi.json` 后，在 CI 中运行 `go-start openapi --check`。即使路由没有变化，修改字段名、必填规则或响应结构也会触发检查。[查看支持的类型和限制](docs/native.md#检查-mvc-接口契约)。
+
 ```sh
 go-start make resource coupons --dry-run
 go-start make job users/notify

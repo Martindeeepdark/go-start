@@ -29,7 +29,7 @@ func main() {
 	httpx.Register(srv, huma.Operation{
 		OperationID: "health-check",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/health",
+		Path:        "/health",
 		Summary:     "健康检查",
 		Tags:        []string{"system"},
 	}, func(_ context.Context, _ *struct{}) (*healthOutput, error) {

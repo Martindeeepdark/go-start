@@ -8,6 +8,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"path"
@@ -114,10 +115,13 @@ func (l layout) declared(file string, b []byte) ([]Route, error) {
 					return nil, fmt.Errorf("%s 需要 *%s 的方法", file, want)
 				}
 				action := fn.Name.Name
+				r := Route{Group: parts[2], Action: action, Method: parts[3], Path: parts[4], File: file,
+					Pending: bytes.Contains(b, []byte(pending)) || bytes.Contains(b, []byte("http.StatusNotImplemented"))}
 				if l.mvc && want != "Controller" {
-					action = exported(parts[2]) + action
+					r.Action = exported(parts[2]) + action
+					r.mvcHandler = want + "." + action
 				}
-				routes = append(routes, Route{parts[2], action, parts[3], parts[4], file, bytes.Contains(b, []byte(pending)) || bytes.Contains(b, []byte("http.StatusNotImplemented"))})
+				routes = append(routes, r)
 			}
 			continue
 		}
@@ -197,7 +201,16 @@ func (l layout) declared(file string, b []byte) ([]Route, error) {
 			if idx := strings.LastIndex(group, "/"); idx >= 0 {
 				group = group[idx+1:]
 			}
-			routes = append(routes, Route{group, action, method, path, file, false})
+			r := Route{Group: group, Action: action, Method: method, Path: path, File: file}
+			// The stock MVC layout registers c.User.<method>. A different
+			// handler at the same URL must not inherit the user DTOs.
+			if l.mvc && len(fn.Recv.List[0].Names) == 1 {
+				target := fn.Recv.List[0].Names[0].Name + ".User." + action
+				if types.ExprString(call.Args[len(call.Args)-1]) == target {
+					r.mvcHandler = "UserController." + action
+				}
+			}
+			routes = append(routes, r)
 			return false
 		})
 		if scanErr != nil {
@@ -388,7 +401,7 @@ func (l layout) action(group, slug, method, path string) (Plan, error) {
 	}
 	name := exported(group) + exported(slug)
 	file := l.dir + "/" + group + "_" + slug + "_action.go"
-	r := Route{group, name, method, path, file, true}
+	r := Route{Group: group, Action: name, Method: method, Path: path, File: file, Pending: true}
 	test := l.testPath(file)
 	for _, old := range routes {
 		if old.File == file && old.Action == name && old.pattern() == r.pattern() {
@@ -438,7 +451,7 @@ func Resource(group, prefix string) (Plan, error) {
 	plan := Plan{}
 	for _, slug := range []string{"create", "detail", "list", "update", "delete"} {
 		file := l.dir + "/" + group + "_" + slug + "_action.go"
-		r := Route{group, exported(group) + exported(slug), "POST", prefix + "/" + slug, file, true}
+		r := Route{Group: group, Action: exported(group) + exported(slug), Method: "POST", Path: prefix + "/" + slug, File: file, Pending: true}
 		routes = append(routes, r)
 		if err = l.validate(routes); err != nil {
 			return nil, err
