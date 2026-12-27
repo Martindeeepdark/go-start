@@ -92,7 +92,30 @@ events.UsersDisabled{ID: "42"}.Publish(bus)
 
 ### 队列和 Worker
 
-在 `internal/jobs/users_notify_job.go` 中实现幂等的 Handle 方法，替换占位错误和 TODO。默认队列为 default，最多尝试 3 次，退避时间为 1 秒和 5 秒，超时为 30 秒。用 `go-start check` 确认未完成项。
+以 `go-start make job users/notify` 为例，消息只携带业务 ID。Worker 反序列化消息后，从自己的根上下文获取处理器。应用入口手动构造依赖并在调用 Run 前绑定。处理器接口随任务生成，任务文件由 `stubs/job.go.tmpl` 渲染，项目可以在 `.go-start/stubs/job.go.tmpl` 放自己的模板覆盖。原来的 Job 不会被批量改写。
+
+```go
+// 在 cmd/worker 中实现 jobs.UsersNotifyProcessor。
+// 由入口把通知服务和失败记录的写入方法传给处理器。
+type notifyProcessor struct {
+    send func(context.Context, string) error
+    recordFailure func(context.Context, string, error) error
+}
+
+func (p notifyProcessor) Handle(ctx context.Context, job jobs.UsersNotify) error {
+    return p.send(ctx, job.ID)
+}
+
+func (p notifyProcessor) Failed(ctx context.Context, job jobs.UsersNotify, cause error) error {
+    return p.recordFailure(ctx, job.ID, cause)
+}
+```
+
+在 `cmd/worker/main.go` 启动消费前，用应用服务的方法完成绑定。例如 `ctx = jobs.WithUsersNotifyProcessor(ctx, notifyProcessor{send: svc.Send, recordFailure: svc.RecordFailure})`。多个任务依次绑定到同一 Worker 上下文。仅在 Handle 中间件里注入的依赖无法传递到 Failed。投递端无需绑定处理器。
+
+默认队列为 default，最多尝试 3 次，退避时间为 1 秒和 5 秒，超时为 30 秒。处理和失败写回都需要按业务引用保证幂等。未绑定时 Handle 和 Failed 都返回错误，消息会等待失败写回。请在启动消费前完成绑定、验证持久化结果，再移除任务文件中的 TODO 并运行 `go-start check`。
+
+`TestWorkerRoundTrip` 用示例消息检查队列连通性，使用隔离的 Redis 模拟器。任务的业务测试由项目自己编写，在 `internal/jobs` 或应用层断言持久化的结果。
 
 生产端和 Worker 共用 `internal/jobs/registry_gen.go`。将 go-redis/v9 客户端和相同的服务前缀传给 go-common/queue/redisqueue。可以给 jobs.New 追加队列中间件。
 

@@ -1,0 +1,48 @@
+package jobs
+
+import (
+    "context"
+    "errors"
+    "time"
+
+    "github.com/Martindeeepdark/go-common/queue"
+)
+
+// go-start:job {{.Name}}
+type {{.Type}} struct { ID string }
+
+func ({{.Type}}) JobName() string { return "{{.Topic}}" }
+func ({{.Type}}) JobOptions() queue.Options {
+    return queue.Options{Queue:"default", Tries:3, Backoff:[]time.Duration{time.Second,5*time.Second}, Timeout:30*time.Second}
+}
+
+// TODO(go-start): implement idempotent processing and failure settlement, then
+// bind the processor on the Worker context.
+type {{.Type}}Processor interface {
+    Handle(context.Context, {{.Type}}) error
+    Failed(context.Context, {{.Type}}, error) error
+}
+
+type key{{.Type}} struct{}
+
+// With{{.Type}}Processor binds the worker dependency. Only job data travels
+// through the queue. Both Handle and Failed decode a fresh job from the payload.
+func With{{.Type}}Processor(ctx context.Context, p {{.Type}}Processor) context.Context {
+    return context.WithValue(ctx, key{{.Type}}{}, p)
+}
+
+func (j {{.Type}}) Handle(ctx context.Context) error {
+    p,ok:=ctx.Value(key{{.Type}}{}).({{.Type}}Processor)
+    if !ok { return errors.New("{{.Topic}}: processor not configured") }
+    return p.Handle(ctx,j)
+}
+
+func (j {{.Type}}) Failed(ctx context.Context,cause error) error {
+    p,ok:=ctx.Value(key{{.Type}}{}).({{.Type}}Processor)
+    if !ok { return errors.New("{{.Topic}}: processor not configured") }
+    return p.Failed(ctx,j,cause)
+}
+
+func (j {{.Type}}) Dispatch(ctx context.Context,q *queue.Queue)(queue.JobID,error) {
+    return q.Dispatch(ctx,j)
+}

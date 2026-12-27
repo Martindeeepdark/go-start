@@ -72,6 +72,6 @@ go mod tidy
 go test ./...
 ```
 
-The resource preview covers five HTTP actions and tests. Jobs and in-process events use [go-common](https://github.com/Martindeeepdark/go-common). Implement the job's idempotent Handle method, then set REDIS_URL and a service-specific QUEUE_PREFIX to run `go run ./cmd/worker`. The worker test uses an isolated Redis emulator. [See the wiring examples](docs/native.md).
+The resource preview covers five HTTP actions and tests. Jobs and in-process events use [go-common](https://github.com/Martindeeepdark/go-common). Bind the generated processor on the worker context and test the business effects. Then set REDIS_URL and a service-specific QUEUE_PREFIX to run `go run ./cmd/worker`. The worker test uses an isolated Redis emulator. [See the wiring examples](docs/native.md).
 
 Already working in a Go module? Preview a migration with `go-start make migration add_status --source orders_mysql --dry-run`. No project bootstrap is required. Docker, GitOps and cloud credentials are optional.

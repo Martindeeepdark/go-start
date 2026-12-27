@@ -141,6 +141,32 @@ func TestCommonGeneration(t *testing.T) {
 	}
 }
 
+func TestJobStubGeneration(t *testing.T) {
+	project(t)
+	apply(t)(MakeJob("catalog/refresh"))
+	file := jobsDir + "/catalog_refresh_job.go"
+	job := content(t, file)
+	for _, want := range []string{
+		"type CatalogRefreshProcessor interface",
+		"func WithCatalogRefreshProcessor(ctx context.Context, p CatalogRefreshProcessor) context.Context",
+		"func (j CatalogRefresh) Handle(ctx context.Context) error",
+		"func (j CatalogRefresh) Failed(ctx context.Context, cause error) error",
+	} {
+		if !strings.Contains(job, want) {
+			t.Fatal(job)
+		}
+	}
+	edited := job + "// custom processing\n"
+	write(t, file, edited)
+	apply(t)(MakeJob("orders/expire"))
+	if content(t, file) != edited {
+		t.Fatal("second job overwrote the first job")
+	}
+	if !strings.Contains(content(t, jobsIndex), "CatalogRefresh{}, OrdersExpire{}") {
+		t.Fatal(content(t, jobsIndex))
+	}
+}
+
 func TestMVCGroupsAndServices(t *testing.T) {
 	nativeProject(t, ginLayout)
 	entry := ginLayout.entry
