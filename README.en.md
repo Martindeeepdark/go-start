@@ -27,6 +27,8 @@ curl -H 'Content-Type: application/json' -d '{"name":"Go"}' http://127.0.0.1:808
 
 Stop with Ctrl+C. Run `go test ./...` and restart with `go run .`. To change the port, run `go-start run -- -port 8081`.
 
+In an existing module, `go-start doctor` and `go-start run` check `main.go`, `cmd/main.go` and `cmd/server/main.go` in that order. If none provides an entry point, they look for executable packages directly under `cmd`, respecting build constraints and skipping nested modules. They select a single candidate automatically. If several qualify, both commands list the choices. Pick one with a command such as `go-start run --entry ./cmd/worker`.
+
 ## Add an endpoint
 
 ```sh

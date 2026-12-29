@@ -1,30 +1,96 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 )
 
-// Look for conventional Go entry points. Never interpret a command from template metadata.
+// Only inspect files selected for this build. A main package may contain
+// helpers, tests or methods named main without an executable entry point.
+func isCommand(dir string, requireMainFile bool) bool {
+	pkg, err := build.ImportDir(dir, 0)
+	if err != nil || pkg.Name != "main" {
+		return false
+	}
+	files := append(pkg.GoFiles, pkg.CgoFiles...)
+	if requireMainFile && !slices.Contains(files, "main.go") {
+		return false
+	}
+	for _, name := range files {
+		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, name), nil, parser.SkipObjectResolution)
+		if err != nil {
+			continue
+		}
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if ok && fn.Name.Name == "main" && fn.Recv == nil && fn.Body != nil &&
+				fn.Type.TypeParams == nil && fn.Type.Params.NumFields() == 0 && fn.Type.Results.NumFields() == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var errNoEntry = errors.New("没有默认服务入口。库项目可直接运行 go test ./...")
+
+// Prefer conventional main.go locations before looking one level below cmd.
+// Never interpret a command from template metadata.
 func entrypoint(root string) (string, error) {
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
 		return "", fmt.Errorf("请先进入包含 go.mod 的项目目录")
 	}
-	for _, pkg := range []string{".", "./cmd", "./cmd/server"} {
-		file := filepath.Join(root, pkg, "main.go")
-		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.PackageClauseOnly)
-		if err == nil && f.Name.Name == "main" {
-			return pkg, nil
+	if isCommand(root, true) {
+		return ".", nil
+	}
+	cmd := filepath.Join(root, "cmd")
+	if _, err := os.Stat(filepath.Join(cmd, "go.mod")); !os.IsNotExist(err) {
+		return "", errNoEntry
+	}
+	if isCommand(cmd, true) {
+		return "./cmd", nil
+	}
+	dirs, err := os.ReadDir(cmd)
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	var entries []string
+	for _, d := range dirs {
+		name := d.Name()
+		if !d.IsDir() || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" || name == "vendor" {
+			continue
+		}
+		dir := filepath.Join(cmd, name)
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); !os.IsNotExist(err) {
+			continue
+		}
+		if name == "server" && isCommand(dir, true) {
+			return "./cmd/server", nil
+		}
+		if isCommand(dir, false) {
+			entries = append(entries, "./cmd/"+name)
 		}
 	}
-	return "", fmt.Errorf("未找到 main.go、cmd/main.go 或 cmd/server/main.go，可用 go-start run --entry ./cmd/api")
+	switch len(entries) {
+	case 0:
+		return "", errNoEntry
+	case 1:
+		return entries[0], nil
+	default:
+		const prefix = "\n  go-start run --entry "
+		return "", fmt.Errorf("找到多个入口，请指定其中一个：%s%s", prefix, strings.Join(entries, prefix))
+	}
 }
 
 func newRunCmd() *cobra.Command {
@@ -49,6 +115,6 @@ func newRunCmd() *cobra.Command {
 		child.Stderr = cmd.ErrOrStderr()
 		return child.Run()
 	}}
-	cmd.Flags().StringVar(&entry, "entry", "", "指定入口包，默认自动检测")
+	cmd.Flags().StringVar(&entry, "entry", "", "指定入口包，默认依次查找 .、./cmd、./cmd/server 下的 main.go，再查找 ./cmd 下唯一的可执行包")
 	return cmd
 }
