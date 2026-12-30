@@ -14,7 +14,7 @@ import (
 
 func newDoctorCmd() *cobra.Command {
 	var verbose bool
-	cmd := &cobra.Command{Use: "doctor", Short: "检查 Go 环境和项目入口，按需显示可选工具", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: "doctor", Short: "检查 Go 环境和项目入口，多个候选时列出 --entry 用法", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		info := check.CheckGoVersion()
 		if !info.Valid {
 			return fmt.Errorf("%s", strings.Join(info.Warnings, "\n"))
@@ -37,7 +37,7 @@ func newDoctorCmd() *cobra.Command {
 			if entry, err := entrypoint("."); err == nil {
 				cmd.Println("入口", entry, "· 运行 go-start run")
 			} else {
-				cmd.Println("没有默认服务入口。库项目可直接运行 go test ./...")
+				cmd.Println(err)
 			}
 		case os.IsNotExist(err):
 			cmd.Println("当前目录没有 Go 模块。运行 go-start new hello -t minimal 创建示例")

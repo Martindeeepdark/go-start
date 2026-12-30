@@ -27,6 +27,8 @@ curl -H 'Content-Type: application/json' -d '{"name":"Go"}' http://127.0.0.1:808
 
 现在试试把名字换成自己的。修改 `internal/httpapi/hello/greet_endpoint.go` 就能改变返回内容。按 Ctrl+C 停止服务，运行 `go test ./...`，再用 `go run .` 启动。
 
+在已有模块中，`go-start doctor` 和 `go-start run` 依次检查 `main.go`、`cmd/main.go` 和 `cmd/server/main.go`。找不到约定入口时，两者会在 `cmd` 的直接子目录中查找当前构建可用的可执行包，跳过嵌套模块。只有一个候选时自动选择。多个候选时列出各自的运行命令，请用 `go-start run --entry ./cmd/worker` 这样的命令选择入口。
+
 遇到命令找不到或端口占用，见[安装与排错](QUICKSTART.md)。
 
 ## 给项目加一个接口
