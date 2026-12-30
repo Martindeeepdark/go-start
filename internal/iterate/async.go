@@ -180,28 +180,12 @@ func MakeJob(name string) (Plan, error) {
 	p := Plan{}
 	file := jobsDir + "/" + base + "_job.go"
 	found[id] = file
-	body := fmt.Sprintf(`package jobs
- import (
- "context"
- "errors"
- "time"
- "github.com/Martindeeepdark/go-common/queue"
- )
- // go-start:job %[1]s
- type %[2]s struct { ID string }
- func(%[2]s) JobName()string{return %[3]q}
- func(%[2]s) JobOptions() queue.Options{
- return queue.Options{Queue:"default",Tries:3,Backoff:[]time.Duration{time.Second,5*time.Second},Timeout:30*time.Second}
- }
- func(j %[2]s) Handle(ctx context.Context)error{
- // TODO(go-start): implement idempotent business logic before enabling the worker.
- return errors.New("job not implemented")
- }
- func(j %[2]s) Dispatch(ctx context.Context,q *queue.Queue)(queue.JobID,error){
- return q.Dispatch(ctx,j)
- }
- `, name, id, strings.ReplaceAll(name, "/", "."))
-	if err = p.create(file, []byte(body)); err != nil {
+	data := struct{ Name, Type, Topic string }{name, id, strings.ReplaceAll(name, "/", ".")}
+	body, err := renderProjectStub("job", data)
+	if err != nil {
+		return nil, err
+	}
+	if err = p.create(file, body); err != nil {
 		return nil, err
 	}
 	if _, err = read(jobsIndex); errors.Is(err, fs.ErrNotExist) {
@@ -238,7 +222,7 @@ func checkJobs() []string {
 	}
 	var issues []string
 	for _, file := range pendingFiles {
-		issues = append(issues, file+" 的 Handle 仍为待实现任务")
+		issues = append(issues, file+" 的业务处理或 Worker 注入仍待实现")
 	}
 	body, e := jobRegistry(types)
 	if err != nil || e != nil || !bytes.Equal(index, signed(body)) {
